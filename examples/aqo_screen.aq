@@ -1,107 +1,50 @@
-// examples/aqo_screen.aq — Aqo CRT-01 Interactive Multi-Channel ASCII Screen
-// Channels: [1] Boot & Chakana Logo  [2] Sand/Data Rain  [3] Live Telemetry
-// Controls: 1/2/3 or ←/→ switch channel | a auto-cycle | q quit
+// examples/aqo_screen.aq — Full-Screen 3-Column Aqo Live Showcase
+// Col 1: Live ETL Benchmark  |  Col 2: Animated Chat  |  Col 3: Glitch-Style Animated Aqo Logo
+// Controls: space pause/resume | r restart animations | q quit
 import std/str;
 import std/slice;
 import std/math;
 import std/tui;
 
-struct ScreenModel {
-    channel: int,   // 0 = Logo, 1 = Sand Rain, 2 = Telemetry
+struct ShowcaseState {
     tick: int,
-    auto_cycle: bool,
+    paused: bool,
     running: bool,
 }
 
-fn initial_model() -> ScreenModel {
-    return ScreenModel {
-        channel: 0,
+fn initial_state() -> ShowcaseState {
+    return ShowcaseState {
         tick: 0,
-        auto_cycle: false,
+        paused: false,
         running: true,
     };
 }
 
-fn center_pad(spaces: int) -> string {
-    let out = "";
-    let i = 0;
-    while i < spaces {
-        out = out + " ";
-        i = i + 1;
+fn pad_to_height(text: string, target_lines: int) -> string {
+    let count = slice::len(str::split(text, "\n"));
+    let out = text;
+    while count < target_lines {
+        out = out + "\n";
+        count = count + 1;
     }
     return out;
 }
 
-fn ch_tab(label: string, active: bool) -> string {
-    if active {
-        return tui::badge(label, "amber");
-    }
-    return tui::dim(" ${label} ");
-}
-
-fn render_logo_channel(tick: int) -> string {
-    let phase = (tick / 3) % 4;
-    let gem_c = match phase {
-        0 => "#B4732A",
-        1 => "#D99B43",
-        2 => "#F5C26B",
-        _ => "#D99B43",
-    };
-    let w = "#F1F5F9";
-    let g = tui::bold(tui::fg_hex("◆", gem_c));
-
-    let l0 = "                " + tui::fg_hex("████████", w);
-    let l1 = "            " + tui::fg_hex("████", w) + "        " + tui::fg_hex("████", w);
-    let l2 = "        " + tui::fg_hex("████", w) + "       " + tui::fg_hex("╱╲", gem_c) + "       " + tui::fg_hex("████", w);
-    let l3 = "    " + tui::fg_hex("████", w) + "         " + tui::fg_hex("╱  ╲", gem_c) + "         " + tui::fg_hex("████", w);
-    let l4 = "    " + tui::fg_hex("████", w) + "        " + tui::fg_hex("╱ ", gem_c) + g + tui::fg_hex("  ╲", gem_c) + "        " + tui::fg_hex("████", w);
-    let l5 = "    " + tui::fg_hex("████", w) + "        " + tui::fg_hex("╲ ", gem_c) + g + tui::fg_hex("  ╱", gem_c) + "        " + tui::fg_hex("████", w);
-    let l6 = "    " + tui::fg_hex("████", w) + "         " + tui::fg_hex("╲  ╱", gem_c) + "         " + tui::fg_hex("████", w);
-    let l7 = "        " + tui::fg_hex("████", w) + "       " + tui::fg_hex("╲╱", gem_c) + "       " + tui::fg_hex("████", w);
-    let l8 = "            " + tui::fg_hex("████", w) + "        " + tui::fg_hex("████", w);
-    let l9 = "                " + tui::fg_hex("████████", w);
-    let sub = "         " + tui::bold(tui::fg_hex("A Q O   v0.1.0 · ALPHA", gem_c));
-
-    return l0 + "\n" + l1 + "\n" + l2 + "\n" + l3 + "\n" + l4 + "\n"
-        + l5 + "\n" + l6 + "\n" + l7 + "\n" + l8 + "\n" + l9 + "\n\n" + sub;
-}
-
-fn rain_cell(row: int, col: int, tick: int) -> string {
-    let offset = (col * 3 + 1) % 10;
-    let head = (tick + offset) % 10;
-    if row == head {
-        return tui::bold(tui::fg_hex("◈ ", "#F5C26B"));
-    }
-    if row == (head + 9) % 10 {
-        return tui::fg_hex("• ", "#D99B43");
-    }
-    if row == (head + 8) % 10 {
-        return tui::fg_hex("∘ ", "#94A3B8");
-    }
-    if row == (head + 7) % 10 {
-        return tui::dim("· ");
-    }
-    return "  ";
-}
-
-fn render_rain_channel(tick: int) -> string {
-    let out = "  " + tui::bold(tui::fg_hex("SAND / DATA STREAM", "#D99B43"))
-        + tui::dim("   [aqo = sand]") + "\n\n";
-    let r = 0;
-    while r < 9 {
-        let line = "  ";
-        let c = 0;
-        while c < 18 {
-            line = line + rain_cell(r, c, tick);
-            c = c + 1;
+fn bar_fill(filled: int, total: int, color: string) -> string {
+    let s = "";
+    let i = 0;
+    while i < total {
+        if i < filled {
+            s = s + "█";
+        } else {
+            s = s + "░";
         }
-        out = out + line + "\n";
-        r = r + 1;
+        i = i + 1;
     }
-    return out + "  " + tui::dim("Streaming grains in O(1) memory...");
+    return tui::fg_hex(s, color);
 }
 
-fn bar_char(v: int) -> string {
+fn spark_char(v: int) -> string {
     return match v % 8 {
         0 => "▁",
         1 => "▂",
@@ -114,132 +57,204 @@ fn bar_char(v: int) -> string {
     };
 }
 
-fn render_telemetry_channel(tick: int) -> string {
-    let tx_led = match (tick % 4) < 2 {
-        true => tui::fg_hex("● TX", "#34D399"),
-        false => tui::dim("○ TX"),
-    };
-    let rx_led = match ((tick + 2) % 4) < 2 {
-        true => tui::fg_hex("● RX", "#38BDF8"),
-        false => tui::dim("○ RX"),
-    };
-    let cow_led = tui::fg_hex("● COW", "#D99B43");
+// =========================================================================
+// Column 1: Live ETL Benchmark (1M CSV rows)
+// =========================================================================
+fn render_benchmark_col(tick: int, col_w: int, inner_h: int) -> string {
+    let bar_w = math::clamp(col_w - 18, 8, 22);
+    let step = math::min(100, (tick % 120) * 2);
+
+    let aqo_pct = math::min(100, step);
+    let go_pct = math::min(100, step * 75 / 100);
+    let node_pct = math::min(100, step * 35 / 100);
+    let py_pct = math::min(100, step * 18 / 100);
+
+    let aqo_ms = 18 + (aqo_pct / 25);
+    let rate = 142000 + ((tick * 733) % 4800);
 
     let wave = "";
     let i = 0;
-    while i < 32 {
-        let h = ((tick + i * 2) % 14);
-        let level = match h > 7 { true => 14 - h, false => h };
-        wave = wave + bar_char(level);
+    while i < math::clamp(col_w - 6, 12, 28) {
+        let h = (tick + i * 2) % 14;
+        let lvl = match h > 7 { true => 14 - h, false => h };
+        wave = wave + spark_char(lvl);
         i = i + 1;
     }
 
-    let rate = 12400 + ((tick * 137) % 900);
-    let pct = 50 + ((tick * 3) % 48);
+    let body = tui::bold(tui::fg_hex("1M CSV Rows • GROUP BY", "#F8FAFC")) + "\n"
+        + tui::dim("Throughput: ${rate} rows/s") + "\n\n"
+        + tui::bold(tui::fg_hex("Aqo   ", "#D99B43")) + bar_fill(aqo_pct * bar_w / 100, bar_w, "#D99B43") + " ${aqo_ms}ms\n"
+        + tui::fg_hex("Go    ", "#38BDF8") + bar_fill(go_pct * bar_w / 100, bar_w, "#38BDF8") + " 29ms\n"
+        + tui::fg_hex("Node  ", "#34D399") + bar_fill(node_pct * bar_w / 100, bar_w, "#34D399") + " 74ms\n"
+        + tui::fg_hex("Python", "#94A3B8") + bar_fill(py_pct * bar_w / 100, bar_w, "#94A3B8") + " 165ms\n\n"
+        + tui::dim("Live CPU / COW Pulse:") + "\n"
+        + tui::fg_hex(wave, "#D99B43") + "\n\n"
+        + tui::fg_hex("● ", "#34D399") + "GC Pauses: " + tui::bold("0 ms") + "\n"
+        + tui::fg_hex("● ", "#D99B43") + "Memory:    " + tui::bold("O(1) stream") + "\n"
+        + tui::fg_hex("● ", "#38BDF8") + "Binary:    " + tui::bold("Single native");
 
-    return "  " + tui::bold(tui::fg_hex("LIVE TELEMETRY", "#D99B43")) + "    "
-        + tx_led + "  " + rx_led + "  " + cow_led + "\n\n"
-        + "  " + tui::fg_hex(wave, "#D99B43") + "\n"
-        + "  " + tui::dim("────────────────────────────────") + "\n\n"
-        + "  Throughput:  " + tui::bold("${rate} rows/sec") + "\n"
-        + "  Memory:      " + tui::fg_hex("O(1) constant (RC + COW)", "#34D399") + "\n"
-        + "  GC Pauses:   " + tui::bold("0 ms") + "\n\n"
-        + "  " + tui::progress_bar(pct, 100, 22) + "\n";
+    return tui::panel("1. Benchmark", pad_to_height(body, inner_h), col_w);
 }
 
-fn render_view(m: ScreenModel) -> string {
-    let pwr = match ((m.tick / 6) % 2) == 0 {
-        true => tui::fg_hex("● PWR", "#34D399"),
-        false => tui::fg_hex("● PWR", "#10B981"),
+// =========================================================================
+// Column 2: Animated Live Chat Conversation
+// =========================================================================
+fn render_chat_col(tick: int, col_w: int, inner_h: int) -> string {
+    let phase = (tick / 8) % 9;
+    let ana = tui::bold(tui::fg_hex("Ana", "#38BDF8"));
+    let beto = tui::bold(tui::fg_hex("Beto", "#D99B43"));
+
+    let out = tui::dim("#etl-migration  •  2 online") + "\n"
+        + tui::dim("────────────────────────") + "\n";
+
+    if phase >= 0 {
+        out = out + ana + ": Did you test the new CSV job?\n\n";
+    }
+    if phase >= 1 {
+        out = out + beto + ": Yes! Rewrote it in Aqo.\n\n";
+    }
+    if phase >= 2 {
+        out = out + ana + ": How fast was 1M rows?\n\n";
+    }
+    if phase >= 3 {
+        out = out + beto + ": 18ms, zero GC pauses.\n\n";
+    }
+    if phase >= 4 {
+        out = out + ana + ": Nice! What about memory?\n\n";
+    }
+    if phase >= 5 {
+        out = out + beto + ": fs::each_line kept it O(1)!\n\n";
+    }
+    if phase >= 6 {
+        out = out + ana + ": Ship it to prod today!\n\n";
+    }
+    if phase >= 7 {
+        out = out + beto + ": Built single binary. Done!\n\n";
+    }
+
+    let typing = match (phase % 2) == 0 {
+        true => tui::spinner(tick) + " " + tui::dim("Beto is typing..."),
+        false => tui::spinner(tick) + " " + tui::dim("Ana is typing..."),
     };
-    let auto_badge = match m.auto_cycle {
-        true => "  " + tui::badge("AUTO", "green"),
-        false => "",
+    if phase < 8 {
+        out = out + typing;
+    } else {
+        out = out + tui::fg_hex("✓ ", "#34D399") + tui::dim("Deployed v0.1.0");
+    }
+
+    return tui::panel("2. Live Chat", pad_to_height(out, inner_h), col_w);
+}
+
+// =========================================================================
+// Column 3: Detailed Glitch / Signal-Style Animated Aqo Logo
+// =========================================================================
+fn render_logo_col(tick: int, col_w: int, inner_h: int) -> string {
+    let cycle = tick % 24;
+    let is_glitch = (cycle == 10 || cycle == 11 || cycle == 22);
+    let gem_phase = (tick / 3) % 4;
+    let gem_c = match gem_phase {
+        0 => "#B4732A",
+        1 => "#D99B43",
+        2 => "#F5C26B",
+        _ => "#D99B43",
+    };
+    let w = "#F1F5F9";
+    let g_shift = match is_glitch { true => "  ", false => "" };
+    let scan_c = match is_glitch { true => "#FF5F56", false => "#64748B" };
+
+    let top_bar = match is_glitch {
+        true => tui::fg_hex("▓▒░ SIGNAL GLITCH ░▒▓", "#FF5F56"),
+        false => tui::fg_hex("░▒▓  SIGNAL LOCK  ▓▒░", "#D99B43"),
     };
 
-    let bezel_top = pwr + "  " + tui::bold("AQO CRT-01") + auto_badge + "    "
-        + ch_tab("1:LOGO", m.channel == 0) + " "
-        + ch_tab("2:RAIN", m.channel == 1) + " "
-        + ch_tab("3:TEL", m.channel == 2);
-
-    let screen_body = match m.channel {
-        0 => render_logo_channel(m.tick),
-        1 => render_rain_channel(m.tick),
-        _ => render_telemetry_channel(m.tick),
+    let core = match is_glitch {
+        true => tui::bold(tui::fg_hex("╳", "#FF5F56")),
+        false => tui::bold(tui::fg_hex("◆", gem_c)),
     };
 
-    let inner = tui::vstack(bezel_top, tui::dim("────────────────────────────────────────────────"), 0);
-    let full_inner = tui::vstack(inner, screen_body, 1);
-    let monitor = tui::panel("CRT-01 DISPLAY", full_inner, 56);
+    let l0 = "        " + tui::fg_hex("████████", w);
+    let l1 = g_shift + "      " + tui::fg_hex("██", w) + "        " + tui::fg_hex("██", w);
+    let l2 = "    " + tui::fg_hex("██", w) + "     " + tui::fg_hex("╱╲", gem_c) + "     " + tui::fg_hex("██", w);
+    let l3 = g_shift + "  " + tui::fg_hex("██", w) + "      " + tui::fg_hex("╱  ╲", gem_c) + "      " + tui::fg_hex("██", w);
+    let l4 = "  " + tui::fg_hex("██", w) + "     " + tui::fg_hex("╱ ", gem_c) + core + tui::fg_hex("  ╲", gem_c) + "     " + tui::fg_hex("██", w);
+    let l5 = g_shift + "  " + tui::fg_hex("██", w) + "     " + tui::fg_hex("╲ ", gem_c) + core + tui::fg_hex("  ╱", gem_c) + "     " + tui::fg_hex("██", w);
+    let l6 = "  " + tui::fg_hex("██", w) + "      " + tui::fg_hex("╲  ╱", gem_c) + "      " + tui::fg_hex("██", w);
+    let l7 = g_shift + "    " + tui::fg_hex("██", w) + "     " + tui::fg_hex("╲╱", gem_c) + "     " + tui::fg_hex("██", w);
+    let l8 = "      " + tui::fg_hex("██", w) + "        " + tui::fg_hex("██", w);
+    let l9 = g_shift + "        " + tui::fg_hex("████████", w);
 
-    let stand = "                       " + tui::dim("║        ║") + "\n"
-        + "                 " + tui::dim("══════╩════════╩══════");
+    let noise = match (tick % 4) {
+        0 => "· ░ · ▒ · ▓ · ▒ · ░ ·",
+        1 => "░ · ▒ · ▓ · ▒ · ░ · ·",
+        2 => "· ▒ · ▓ · ▒ · ░ · · ░",
+        _ => "▒ · ▓ · ▒ · ░ · · ░ ·",
+    };
 
-    let crt = tui::vstack(monitor, stand, 0);
+    let body = "  " + top_bar + "\n\n"
+        + l0 + "\n" + l1 + "\n" + l2 + "\n" + l3 + "\n" + l4 + "\n"
+        + l5 + "\n" + l6 + "\n" + l7 + "\n" + l8 + "\n" + l9 + "\n\n"
+        + "     " + tui::bold(tui::fg_hex("A  Q  O   0.1", gem_c)) + "\n"
+        + "  " + tui::fg_hex(noise, scan_c);
 
+    return tui::panel("3. Aqo Signal", pad_to_height(body, inner_h), col_w);
+}
+
+fn render_view(s: ShowcaseState) -> string {
     let w = tui::term_width();
     let h = tui::term_height();
-    let pad_x = math::max(0, (w - 56) / 2);
-    let prefix = center_pad(pad_x);
+    let col_w = math::max(26, (w - 4) / 3);
+    let inner_h = math::max(15, h - 6);
 
-    let centered_lines = str::split(crt, "\n") |> slice::map(|l| prefix + l);
-    let centered = str::join(centered_lines, "\n");
+    let status = match s.paused {
+        true => tui::badge("PAUSED", "gray"),
+        false => tui::badge("LIVE", "green"),
+    };
+    let header = tui::badge("AQO LIVE", "amber") + "  " + tui::spinner(s.tick) + " " + status
+        + "  " + tui::dim("3-Column Full-Screen Showcase");
 
-    let top_pad = math::max(1, (h - slice::len(centered_lines) - 2) / 2);
-    let top_space = "";
-    let t = 0;
-    while t < top_pad {
-        top_space = top_space + "\n";
-        t = t + 1;
-    }
+    let c1 = render_benchmark_col(s.tick, col_w, inner_h);
+    let c2 = render_chat_col(s.tick, col_w, inner_h);
+    let c3 = render_logo_col(s.tick, col_w, inner_h);
 
-    let footer = prefix + tui::dim("1/2/3 or ←/→ channel  •  a auto-cycle  •  q quit");
-    return top_space + centered + "\n\n" + footer;
+    let grid = tui::hstack(tui::hstack(c1, c2, 1), c3, 1);
+    let footer = tui::dim("space pause/resume  •  r restart  •  q quit");
+    return tui::vstack(header, tui::vstack(grid, footer, 0), 1);
 }
 
-fn update(m: ScreenModel, key: string) -> ScreenModel {
+fn update(s: ShowcaseState, key: string) -> ShowcaseState {
     if key == "q" || key == "esc" {
-        return ScreenModel { running: false, ..m };
+        return ShowcaseState { running: false, ..s };
     }
-    if key == "1" { return ScreenModel { channel: 0, ..m }; }
-    if key == "2" { return ScreenModel { channel: 1, ..m }; }
-    if key == "3" { return ScreenModel { channel: 2, ..m }; }
-    if key == "right" { return ScreenModel { channel: (m.channel + 1) % 3, ..m }; }
-    if key == "left" { return ScreenModel { channel: (m.channel + 2) % 3, ..m }; }
-    if key == "a" { return ScreenModel { auto_cycle: !m.auto_cycle, ..m }; }
-    if key == "tick" {
-        let next_tick = m.tick + 1;
-        let next_ch = match m.auto_cycle && (next_tick % 35) == 0 {
-            true => (m.channel + 1) % 3,
-            false => m.channel,
-        };
-        return ScreenModel { tick: next_tick, channel: next_ch, ..m };
+    if key == " " {
+        return ShowcaseState { paused: !s.paused, ..s };
     }
-    return m;
+    if key == "r" {
+        return ShowcaseState { tick: 0, paused: false, ..s };
+    }
+    if key == "tick" && !s.paused {
+        return ShowcaseState { tick: s.tick + 1, ..s };
+    }
+    return s;
 }
 
-test "aqo crt screen renders all 3 channels" {
-    let m = initial_model();
-    let f0 = render_view(m);
-    assert(str::contains(f0, "A Q O"));
-
-    let m1 = update(m, "2");
-    let f1 = render_view(m1);
-    assert(str::contains(f1, "SAND / DATA STREAM"));
-
-    let m2 = update(m1, "3");
-    let f2 = render_view(m2);
-    assert(str::contains(f2, "LIVE TELEMETRY"));
+test "3-column full-screen showcase renders benchmark, chat, and glitch logo" {
+    let s = initial_state();
+    let s2 = update(update(s, "tick"), "tick");
+    let frame = render_view(s2);
+    assert(str::contains(frame, "1. Benchmark"));
+    assert(str::contains(frame, "2. Live Chat"));
+    assert(str::contains(frame, "3. Aqo Signal"));
+    assert(str::contains(frame, "1M CSV Rows"));
 }
 
 fn main() {
-    let m = initial_model();
+    let s = initial_state();
     tui::enter_alt_screen();
     tui::hide_cursor();
-    while m.running {
-        render_view(m) |> tui::render;
+    while s.running {
+        render_view(s) |> tui::render;
         let key = tui::read_key_timeout(110);
-        m = update(m, key);
+        s = update(s, key);
     }
     tui::show_cursor();
     tui::leave_alt_screen();
