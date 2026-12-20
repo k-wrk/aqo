@@ -30,68 +30,110 @@ fn pad_to_height(text: string, target_lines: int) -> string {
     return out;
 }
 
-// =========================================================================
-// Column 1: Animated Toast Notification Stack
-// =========================================================================
-fn toast_card(icon: string, title: string, desc: string, color: string, ttl_pct: int) -> string {
-    let bar = tui::fg_hex("┃ ", color);
-    let top = tui::fg_hex("╭──────────────────────────╮", color);
-    let mid1 = bar + tui::bold(tui::fg_hex(icon + " " + title, color));
-    let mid2 = bar + tui::dim(desc);
-    let prog_w = math::clamp(ttl_pct * 24 / 100, 0, 24);
-    let prog = "";
+fn repeat_str(s: string, n: int) -> string {
+    let out = "";
     let i = 0;
-    while i < 24 {
-        if i < prog_w { prog = prog + "━"; } else { prog = prog + "─"; }
+    while i < n {
+        out = out + s;
         i = i + 1;
     }
-    let bot = tui::fg_hex("╰" + prog + "──╯", color);
-    return top + "\n" + mid1 + "\n" + mid2 + "\n" + bot;
+    return out;
+}
+
+// =========================================================================
+// Column 1: 3 Different Progress Bar Styles + Bottom-Right Toast Stack
+// =========================================================================
+fn styled_bar(pct: int, width: int, fill_ch: string, head_ch: string, empty_ch: string, color: string) -> string {
+    let filled = pct * width / 100;
+    let s = "";
+    let i = 0;
+    while i < width {
+        if i < filled {
+            s = s + fill_ch;
+        } else if i == filled && pct < 100 {
+            s = s + head_ch;
+        } else {
+            s = s + empty_ch;
+        }
+        i = i + 1;
+    }
+    return tui::fg_hex(s, color);
+}
+
+fn mini_toast(icon: string, title: string, desc: string, color: string, pad_left: string) -> string {
+    let t = str::pad_right(icon + " " + title, 21, " ");
+    let d = str::pad_right(desc, 21, " ");
+    return pad_left + tui::fg_hex("╭───────────────────────╮", color) + "\n"
+        + pad_left + tui::fg_hex("│ ", color) + tui::bold(tui::fg_hex(t, color)) + tui::fg_hex(" │", color) + "\n"
+        + pad_left + tui::fg_hex("│ ", color) + tui::dim(d) + tui::fg_hex(" │", color) + "\n"
+        + pad_left + tui::fg_hex("╰───────────────────────╯", color);
 }
 
 fn render_toast_col(tick: int, col_w: int, inner_h: int) -> string {
-    let phase = (tick / 6) % 10;
-    let out = tui::dim("Live Event Toasts • stack=4") + "\n\n";
+    let cycle = tick % 90;
+    let p1 = math::min(100, cycle * 4);
+    let p2 = math::min(100, math::max(0, (cycle - 12) * 3));
+    let p3 = math::min(100, math::max(0, (cycle - 28) * 3));
 
-    if phase >= 0 {
-        let ttl = math::max(10, 100 - (phase * 10));
-        out = out + toast_card("✓", "ETL Completed", "12,400 rows in 18ms", "#34D399", ttl) + "\n";
+    let bar_w = math::clamp(col_w - 14, 12, 34);
+    let top_part = tui::bold(tui::fg_hex("1. Extract CSV", "#D99B43")) + " ${p1}%\n"
+        + styled_bar(p1, bar_w, "█", "▓", "░", "#D99B43") + "\n\n"
+        + tui::bold(tui::fg_hex("2. Transform COW", "#38BDF8")) + " ${p2}%\n"
+        + styled_bar(p2, bar_w, "⣿", "⣶", "⣀", "#38BDF8") + "\n\n"
+        + tui::bold(tui::fg_hex("3. Build Binary", "#34D399")) + " ${p3}%\n"
+        + styled_bar(p3, bar_w, "━", "▸", "─", "#34D399");
+
+    // Build bottom-right stacked toasts as each bar reaches 100%
+    let toast_pad = repeat_str(" ", math::max(0, col_w - 30));
+    let toasts = "";
+    if p1 >= 100 {
+        toasts = toasts + mini_toast("✓", "CSV Extracted", "12,400 rows ready", "#D99B43", toast_pad);
     }
-    if phase >= 2 {
-        let ttl = math::max(15, 100 - ((phase - 2) * 10));
-        out = out + toast_card("✦", "COW Zero-Copy", "Slice rc=1 mutated in-place", "#D99B43", ttl) + "\n";
+    if p2 >= 100 {
+        if str::len(toasts) > 0 { toasts = toasts + "\n"; }
+        toasts = toasts + mini_toast("✦", "COW Transform", "0 allocations", "#38BDF8", toast_pad);
     }
-    if phase >= 4 {
-        let ttl = math::max(20, 100 - ((phase - 4) * 10));
-        out = out + toast_card("!", "2 Rows Skipped", "Empty amount in batch #4", "#FBBF24", ttl) + "\n";
-    }
-    if phase >= 6 {
-        let ttl = math::max(25, 100 - ((phase - 6) * 10));
-        out = out + toast_card("ℹ", "Binary Ready", "Single native build (42KB)", "#38BDF8", ttl);
+    if p3 >= 100 {
+        if str::len(toasts) > 0 { toasts = toasts + "\n"; }
+        toasts = toasts + mini_toast("✓", "Binary Built", "Native 42KB ready", "#34D399", toast_pad);
     }
 
-    return tui::panel("1. Toast Stack", pad_to_height(out, inner_h), col_w);
+    let top_lines = slice::len(str::split(top_part, "\n"));
+    let toast_lines = match str::len(toasts) > 0 {
+        true => slice::len(str::split(toasts, "\n")),
+        false => 0,
+    };
+    let gap = math::max(1, inner_h - top_lines - toast_lines);
+    let body = top_part + repeat_str("\n", gap) + toasts;
+
+    return tui::panel("1. Progress & Toasts", pad_to_height(body, inner_h), col_w);
 }
 
 // =========================================================================
-// Column 2: Chat Thread with Styled Bubbles & Typing Indicator
+// Column 2: Full-Width Chat Thread with Styled Bubbles & Typing Indicator
 // =========================================================================
-fn left_bubble(sender: string, msg: string, time: string) -> string {
+fn left_bubble(sender: string, msg: string, time: string, bw: int) -> string {
     let head = tui::bold(tui::fg_hex(sender, "#38BDF8")) + " " + tui::dim(time);
-    let padded = str::pad_right(msg, 23, " ");
-    let box_msg = tui::fg_hex("╭─────────────────────────╮", "#38BDF8") + "\n"
+    let inner_w = math::max(16, bw - 4);
+    let line = repeat_str("─", inner_w + 2);
+    let padded = str::pad_right(msg, inner_w, " ");
+    return head + "\n"
+        + tui::fg_hex("╭" + line + "╮", "#38BDF8") + "\n"
         + tui::fg_hex("│ ", "#38BDF8") + padded + tui::fg_hex(" │", "#38BDF8") + "\n"
-        + tui::fg_hex("╰─────────────────────────╯", "#38BDF8");
-    return head + "\n" + box_msg;
+        + tui::fg_hex("╰" + line + "╯", "#38BDF8");
 }
 
-fn right_bubble(sender: string, msg: string, time: string) -> string {
-    let head = "       " + tui::dim(time) + " " + tui::bold(tui::fg_hex(sender, "#D99B43"));
-    let padded = str::pad_right(msg, 23, " ");
-    let box_msg = "  " + tui::fg_hex("╭─────────────────────────╮", "#D99B43") + "\n"
-        + "  " + tui::fg_hex("│ ", "#D99B43") + padded + tui::fg_hex(" │", "#D99B43") + "\n"
-        + "  " + tui::fg_hex("╰─────────────────────────╯", "#D99B43");
-    return head + "\n" + box_msg;
+fn right_bubble(sender: string, msg: string, time: string, bw: int, col_w: int) -> string {
+    let inner_w = math::max(16, bw - 4);
+    let line = repeat_str("─", inner_w + 2);
+    let padded = str::pad_right(msg, inner_w, " ");
+    let indent_n = math::max(2, col_w - 4 - (inner_w + 4));
+    let indent = repeat_str(" ", indent_n);
+    let head = indent + tui::dim(time) + " " + tui::bold(tui::fg_hex(sender, "#D99B43"));
+    return head + "\n"
+        + indent + tui::fg_hex("╭" + line + "╮", "#D99B43") + "\n"
+        + indent + tui::fg_hex("│ ", "#D99B43") + padded + tui::fg_hex(" │", "#D99B43") + "\n"
+        + indent + tui::fg_hex("╰" + line + "╯", "#D99B43");
 }
 
 fn typing_dots(tick: int) -> string {
@@ -104,19 +146,20 @@ fn typing_dots(tick: int) -> string {
 
 fn render_chat_col(tick: int, col_w: int, inner_h: int) -> string {
     let phase = (tick / 10) % 6;
+    let bw = math::clamp(col_w - 10, 22, 48);
     let out = tui::dim("#aqo-core  •  thread (4)") + "\n\n";
 
     if phase >= 0 {
-        out = out + left_bubble("Ana", "Did the CSV job finish?", "12:01") + "\n";
+        out = out + left_bubble("Ana", "Did the CSV job finish?", "12:01", bw) + "\n";
     }
     if phase >= 1 {
-        out = out + right_bubble("Beto", "18ms! Zero GC pauses.", "12:01") + "\n";
+        out = out + right_bubble("Beto", "18ms! Zero GC pauses.", "12:01", bw, col_w) + "\n";
     }
     if phase >= 2 {
-        out = out + left_bubble("Ana", "And memory on 1M rows?", "12:02") + "\n";
+        out = out + left_bubble("Ana", "And memory on 1M rows?", "12:02", bw) + "\n";
     }
     if phase >= 3 {
-        out = out + right_bubble("Beto", "O(1) via fs::each_line", "12:02") + "\n";
+        out = out + right_bubble("Beto", "O(1) via fs::each_line", "12:02", bw, col_w) + "\n";
     }
 
     if phase < 4 {
@@ -215,13 +258,13 @@ fn update(s: ShowcaseState, key: string) -> ShowcaseState {
     return s;
 }
 
-test "3-column showcase renders toast stack, chat thread, and chakana logo" {
+test "3-column showcase renders progress+toasts, chat thread, and chakana logo" {
     let s = initial_state();
     let frame = render_view(update(s, "tick"));
-    assert(str::contains(frame, "1. Toast Stack"));
+    assert(str::contains(frame, "1. Progress & Toasts"));
     assert(str::contains(frame, "2. Chat Thread"));
     assert(str::contains(frame, "3. Aqo Logo"));
-    assert(str::contains(frame, "ETL Completed"));
+    assert(str::contains(frame, "Extract CSV"));
 }
 
 fn main() {
