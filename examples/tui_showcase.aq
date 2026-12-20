@@ -1,36 +1,40 @@
-// examples/tui_showcase.aq — Fancy Full-Screen Animated TUI + Interactive Forms
-// Showcases: inline text input, toggles, selectors, TrueColor gradients,
-//            animated wave/pulse, multi-stage pipeline execution, and live preview.
-// Controls: ↑/↓ focus field | type/backspace in text field | ←/→ or space toggle | Enter launch | q quit
+// examples/tui_showcase.aq — Charm-inspired Showcase:
+// Stage 1: Huh-style Interactive Form (text input, select, checkboxes, confirm)
+// Stage 2: Split-screen Glow (in-memory Markdown renderer on left)
+//          + VHS (animated terminal typewriter playback on right)
 import std/str;
 import std/slice;
 import std/math;
 import std/tui;
 
-struct FormModel {
+struct ShowcaseModel {
+    // Stage: 0 = form, 1 = glow + vhs playback
+    stage: int,
     focus: int,
+    // Form inputs
     job_name: string,
     format_idx: int,
     region_idx: int,
     dedup: bool,
     bonus: bool,
-    // Execution animation state
-    stage: int,        // 0 = form, 1 = running, 2 = done
-    progress: int,
+    confirm_run: bool,
+    // VHS playback animation state
+    vhs_step: int,
     tick: int,
     running: bool,
 }
 
-fn initial_model() -> FormModel {
-    return FormModel {
+fn initial_model() -> ShowcaseModel {
+    return ShowcaseModel {
+        stage: 0,
         focus: 0,
         job_name: "sales_q4",
         format_idx: 0,
-        region_idx: 0,
+        region_idx: 1,
         dedup: true,
-        bonus: false,
-        stage: 0,
-        progress: 0,
+        bonus: true,
+        confirm_run: true,
+        vhs_step: 0,
         tick: 0,
         running: true,
     };
@@ -63,24 +67,11 @@ fn pad_to_height(text: string, target_lines: int) -> string {
     return out;
 }
 
-fn animated_wave(tick: int) -> string {
-    let phase = tick % 6;
-    let raw = match phase {
-        0 => "░▒▓██▓▒░░▒▓██▓▒░",
-        1 => "▒▓██▓▒░░▒▓██▓▒░░",
-        2 => "▓██▓▒░░▒▓██▓▒░░▒",
-        3 => "██▓▒░░▒▓██▓▒░░▒▓",
-        4 => "█▓▒░░▒▓██▓▒░░▒▓█",
-        _ => "▓▒░░▒▓██▓▒░░▒▓██",
-    };
-    return tui::fg_hex(raw, "#D99B43");
-}
-
-fn field_prefix(active: bool) -> string {
+fn field_cursor(active: bool) -> string {
     if active {
-        return tui::bold(tui::fg_hex("▸ ", "#D99B43"));
+        return tui::bold(tui::fg_hex("▎ ", "#D99B43"));
     }
-    return "  ";
+    return tui::dim("│ ");
 }
 
 fn checkbox(checked: bool) -> string {
@@ -90,186 +81,214 @@ fn checkbox(checked: bool) -> string {
     return tui::dim("[ ]");
 }
 
-fn render_form_panel(m: FormModel, w: int, h: int) -> string {
-    let cursor = match (m.tick % 4) < 2 {
+fn radio(active: bool, label: string) -> string {
+    if active {
+        return tui::bold(tui::fg_hex("● " + label, "#D99B43"));
+    }
+    return tui::dim("○ " + label);
+}
+
+fn render_form_stage(m: ShowcaseModel, h: int) -> string {
+    let blink = match (m.tick % 4) < 2 {
         true => tui::fg_hex("▍", "#D99B43"),
         false => " ",
     };
-    let name_display = match m.focus == 0 {
-        true => tui::fg_hex(m.job_name, "#F8FAFC") + cursor,
+    let name_val = match m.focus == 0 {
+        true => tui::fg_hex(m.job_name, "#F8FAFC") + blink,
         false => m.job_name,
     };
 
-    let fmt_val = tui::fg_hex("◂ " + format_name(m.format_idx) + " ▸", "#38BDF8");
-    let reg_val = tui::fg_hex("◂ " + region_name(m.region_idx) + " ▸", "#A78BFA");
+    let fmt_row = radio(m.format_idx == 0, "CSV")
+        + "   " + radio(m.format_idx == 1, "NDJSON")
+        + "   " + radio(m.format_idx == 2, "TSV");
 
-    let launch_btn = match m.focus == 5 {
-        true => tui::badge("▶  LAUNCH PIPELINE  ", "amber"),
-        false => tui::dim("[  Launch Pipeline  ]"),
+    let reg_row = radio(m.region_idx == 0, "ALL")
+        + "   " + radio(m.region_idx == 1, "south")
+        + "   " + radio(m.region_idx == 2, "southeast")
+        + "   " + radio(m.region_idx == 3, "north");
+
+    let confirm_row = match m.confirm_run {
+        true => tui::badge(" Yes, generate & run ", "amber") + "   " + tui::dim("No"),
+        false => tui::dim("Yes, generate & run") + "   " + tui::badge(" No ", "red"),
     };
-
-    let body = tui::dim("Configure your batch job:") + "\n\n"
-        + field_prefix(m.focus == 0) + tui::bold("Job Name:    ") + name_display + "\n\n"
-        + field_prefix(m.focus == 1) + tui::bold("Format:      ") + fmt_val + "\n\n"
-        + field_prefix(m.focus == 2) + tui::bold("Region:      ") + reg_val + "\n\n"
-        + field_prefix(m.focus == 3) + checkbox(m.dedup) + " Deduplicate by ID\n\n"
-        + field_prefix(m.focus == 4) + checkbox(m.bonus) + " Apply +10% bonus\n\n"
-        + "  " + launch_btn;
-
-    return tui::panel("Job Configurator (Huh Form)", pad_to_height(body, h), w);
-}
-
-fn stage_line(label: string, threshold: int, progress: int, tick: int) -> string {
-    if progress >= threshold {
-        return tui::fg_hex("✓ ", "#34D399") + tui::bold(label) + tui::dim("  done");
-    }
-    if progress >= threshold - 25 {
-        return tui::spinner(tick) + " " + tui::fg_hex(label, "#D99B43") + tui::dim("  running...");
-    }
-    return tui::dim("○ " + label + "  queued");
-}
-
-fn render_right_panel(m: FormModel, w: int, h: int) -> string {
-    let bar_w = math::clamp(w - 22, 16, 48);
-
-    if m.stage == 0 {
-        let dedup_str = match m.dedup { true => "enabled", false => "disabled" };
-        let bonus_str = match m.bonus { true => "+10%", false => "none" };
-        let preview = tui::markdown(
-            "# Live Pipeline Preview\n"
-            + "## Target: ${m.job_name}.${str::to_lower(format_name(m.format_idx))}\n"
-            + "- Input format: ${format_name(m.format_idx)}\n"
-            + "- Region filter: ${region_name(m.region_idx)}\n"
-            + "- Deduplication: ${dedup_str}\n"
-            + "- Bonus transform: ${bonus_str}\n"
-            + "> Select Launch Pipeline and press Enter"
-        );
-        let body = preview + "\n\n" + animated_wave(m.tick) + " " + tui::dim("ready");
-        return tui::panel("Live Preview (Glamour)", pad_to_height(body, h), w);
-    }
-
-    let s1 = stage_line("1. Extract (${format_name(m.format_idx)})", 25, m.progress, m.tick);
-    let s2 = stage_line("2. Filter (${region_name(m.region_idx)})", 50, m.progress, m.tick);
-    let s3 = stage_line("3. Transform & Deduplicate", 75, m.progress, m.tick);
-    let s4 = stage_line("4. Write Output Report", 100, m.progress, m.tick);
-
-    let banner = match m.stage == 2 {
-        true => tui::badge("PIPELINE COMPLETE", "green") + "  " + tui::fg_hex("18ms • 0 errors", "#34D399"),
-        false => tui::badge("EXECUTING", "amber") + "  " + animated_wave(m.tick),
-    };
-
-    let footer_hint = match m.stage == 2 {
-        true => "\n\n" + tui::fg_hex("Press 'r' to configure another job", "#D99B43"),
-        false => "\n\n" + tui::dim("Streaming in O(1) memory..."),
-    };
-
-    let body = banner + "\n\n"
-        + tui::progress_bar(m.progress, 100, bar_w) + "\n\n"
-        + s1 + "\n" + s2 + "\n" + s3 + "\n" + s4
-        + footer_hint;
-
-    return tui::panel("Live Execution", pad_to_height(body, h), w);
-}
-
-fn render_view(m: FormModel) -> string {
-    let w = tui::term_width();
-    let h = tui::term_height();
-    let left_w = math::max(34, (w - 2) * 44 / 100);
-    let right_w = math::max(38, w - left_w - 2);
-    let inner_h = math::max(12, h - 6);
 
     let header = tui::badge("AQO STUDIO", "amber") + "  "
-        + tui::bold(tui::fg_hex("Interactive Form & Animation Showcase", "#F8FAFC"))
-        + "  " + animated_wave(m.tick);
+        + tui::bold(tui::fg_hex("Interactive Form Showcase (Huh-style)", "#F8FAFC"));
 
-    let left = render_form_panel(m, left_w, inner_h);
-    let right = render_right_panel(m, right_w, inner_h);
-    let body = tui::hstack(left, right, 2);
+    let form = "\n"
+        + field_cursor(m.focus == 0) + tui::bold("1. Text Input — Job Name") + "\n"
+        + field_cursor(m.focus == 0) + "   " + name_val + "\n\n"
+        + field_cursor(m.focus == 1) + tui::bold("2. Radio Select — Source Format") + "\n"
+        + field_cursor(m.focus == 1) + "   " + fmt_row + "\n\n"
+        + field_cursor(m.focus == 2) + tui::bold("3. Radio Select — Target Region") + "\n"
+        + field_cursor(m.focus == 2) + "   " + reg_row + "\n\n"
+        + field_cursor(m.focus == 3) + tui::bold("4. Checkbox — Deduplicate by ID") + "\n"
+        + field_cursor(m.focus == 3) + "   " + checkbox(m.dedup) + " Remove duplicate records\n\n"
+        + field_cursor(m.focus == 4) + tui::bold("5. Checkbox — Apply Bonus") + "\n"
+        + field_cursor(m.focus == 4) + "   " + checkbox(m.bonus) + " Add +10% revenue bonus\n\n"
+        + field_cursor(m.focus == 5) + tui::bold("6. Confirm — Launch Glow + VHS Showcase") + "\n"
+        + field_cursor(m.focus == 5) + "   " + confirm_row;
 
-    let footer = tui::dim("↑/↓ field  •  type in Job Name  •  ←/→ or space toggle  •  enter launch  •  r reset  •  q quit");
+    let body = pad_to_height(form, math::max(14, h - 4));
+    let footer = tui::dim("↑/↓ navigate  •  type in field 1  •  ←/→ or space toggle  •  enter submit  •  esc quit");
+    return tui::vstack(header, tui::vstack(body, footer, 0), 0);
+}
+
+fn build_in_memory_markdown(m: ShowcaseModel) -> string {
+    let ext = str::to_lower(format_name(m.format_idx));
+    let dedup_str = match m.dedup { true => "enabled", false => "disabled" };
+    let bonus_str = match m.bonus { true => "+10%", false => "none" };
+    return "# ${m.job_name} — ETL Spec\n\n"
+        + "## Configuration\n"
+        + "- Source: ${m.job_name}.${ext} (${format_name(m.format_idx)})\n"
+        + "- Region filter: ${region_name(m.region_idx)}\n"
+        + "- Deduplication: ${dedup_str}\n"
+        + "- Bonus transform: ${bonus_str}\n\n"
+        + "## Command\n"
+        + "```bash\n"
+        + "aqo run ${m.job_name}.aq --region ${region_name(m.region_idx)}\n"
+        + "```\n\n"
+        + "> Generated in memory and rendered with Glow-style tui::markdown";
+}
+
+fn render_vhs_terminal(m: ShowcaseModel, right_w: int, inner_h: int) -> string {
+    let dots = tui::fg_hex("● ", "#FF5F56") + tui::fg_hex("● ", "#FFBD2E") + tui::fg_hex("● ", "#27C93F");
+    let title = dots + tui::dim(" vhs — aqo terminal recording");
+
+    let full_cmd = "aqo run ${m.job_name}.aq --region ${region_name(m.region_idx)}";
+    let typed_len = math::min(str::len(full_cmd), m.vhs_step * 2);
+    let typed = str::slice(full_cmd, 0, typed_len);
+    let cursor = match (m.tick % 2) == 0 {
+        true => tui::fg_hex("█", "#D99B43"),
+        false => " ",
+    };
+
+    let prompt = tui::fg_hex("$ ", "#34D399") + tui::fg_hex(typed, "#F8FAFC");
+    let cmd_done = typed_len >= str::len(full_cmd);
+    let line1 = match cmd_done {
+        true => prompt,
+        false => prompt + cursor,
+    };
+
+    let step_after = m.vhs_step - (str::len(full_cmd) / 2 + 2);
+    let out = line1;
+    if step_after >= 1 {
+        out = out + "\n\n" + tui::fg_hex("▸ ", "#D99B43") + "Streaming ${m.job_name}.${str::to_lower(format_name(m.format_idx))}...";
+    }
+    if step_after >= 4 {
+        let pct = math::min(100, (step_after - 3) * 12);
+        let bar_w = math::clamp(right_w - 24, 14, 34);
+        out = out + "\n" + tui::progress_bar(pct, 100, bar_w);
+    }
+    if step_after >= 12 {
+        out = out + "\n\n" + tui::fg_hex("✓ ", "#34D399") + tui::bold("Pipeline complete")
+            + tui::dim(" (12,400 rows in 18ms)") + "\n"
+            + tui::fg_hex("✓ ", "#34D399") + "Region=${region_name(m.region_idx)} • Revenue=$3,600";
+    }
+    if step_after >= 15 {
+        out = out + "\n\n" + tui::fg_hex("$ ", "#34D399") + cursor;
+    }
+
+    let term_content = title + "\n" + tui::dim("────────────────────────────────────────") + "\n\n" + out;
+    return tui::box_rounded(pad_to_height(term_content, inner_h));
+}
+
+fn render_split_stage(m: ShowcaseModel, w: int, h: int) -> string {
+    let left_w = math::max(34, (w - 4) / 2);
+    let right_w = math::max(38, w - left_w - 4);
+    let inner_h = math::max(14, h - 6);
+
+    let header = tui::badge("GLOW + VHS", "amber") + "  "
+        + tui::bold(tui::fg_hex("In-Memory Markdown (Left)  +  VHS Terminal Playback (Right)", "#F8FAFC"));
+
+    let md = build_in_memory_markdown(m);
+    let glow_rendered = pad_to_height(tui::markdown(md), inner_h + 2);
+    let vhs_rendered = render_vhs_terminal(m, right_w, inner_h);
+
+    let body = tui::hstack(glow_rendered, vhs_rendered, 3);
+    let footer = tui::dim("r replay VHS  •  b back to form  •  q quit");
     return tui::vstack(header, tui::vstack(body, footer, 0), 1);
 }
 
-fn handle_text_edit(m: FormModel, key: string) -> FormModel {
+fn render_view(m: ShowcaseModel) -> string {
+    let w = tui::term_width();
+    let h = tui::term_height();
+    if m.stage == 0 {
+        return render_form_stage(m, h);
+    }
+    return render_split_stage(m, w, h);
+}
+
+fn handle_text_edit(m: ShowcaseModel, key: string) -> ShowcaseModel {
     if key == "backspace" {
         let len = str::len(m.job_name);
         if len > 0 {
-            return FormModel { job_name: str::slice(m.job_name, 0, len - 1), ..m };
+            return ShowcaseModel { job_name: str::slice(m.job_name, 0, len - 1), ..m };
         }
         return m;
     }
-    if str::len(key) == 1 && key != " " {
-        if str::len(m.job_name) < 20 {
-            return FormModel { job_name: m.job_name + key, ..m };
-        }
+    if str::len(key) == 1 && key != " " && str::len(m.job_name) < 20 {
+        return ShowcaseModel { job_name: m.job_name + key, ..m };
     }
     return m;
 }
 
-fn update(m: FormModel, key: string) -> FormModel {
+fn update(m: ShowcaseModel, key: string) -> ShowcaseModel {
     if key == "esc" {
-        return FormModel { running: false, ..m };
+        return ShowcaseModel { running: false, ..m };
     }
-    if key == "q" && m.focus != 0 {
-        return FormModel { running: false, ..m };
+    if key == "q" && (m.stage == 1 || m.focus != 0) {
+        return ShowcaseModel { running: false, ..m };
     }
     if key == "tick" {
-        let next_tick = m.tick + 1;
-        if m.stage == 1 {
-            let next_p = math::min(100, m.progress + 5);
-            let next_stage = match next_p >= 100 { true => 2, false => 1 };
-            return FormModel { tick: next_tick, progress: next_p, stage: next_stage, ..m };
-        }
-        return FormModel { tick: next_tick, ..m };
+        let next_vhs = match m.stage == 1 {
+            true => m.vhs_step + 1,
+            false => m.vhs_step,
+        };
+        return ShowcaseModel { tick: m.tick + 1, vhs_step: next_vhs, ..m };
     }
-    if key == "r" && m.stage == 2 {
-        return FormModel { stage: 0, progress: 0, focus: 0, ..m };
+    if m.stage == 1 {
+        if key == "r" { return ShowcaseModel { vhs_step: 0, ..m }; }
+        if key == "b" { return ShowcaseModel { stage: 0, vhs_step: 0, ..m }; }
+        return m;
     }
-    if key == "down" {
-        return FormModel { focus: math::min(5, m.focus + 1), ..m };
-    }
-    if key == "up" {
-        return FormModel { focus: math::max(0, m.focus - 1), ..m };
-    }
+    if key == "down" { return ShowcaseModel { focus: math::min(5, m.focus + 1), ..m }; }
+    if key == "up" { return ShowcaseModel { focus: math::max(0, m.focus - 1), ..m }; }
     if key == "enter" {
-        if m.focus == 5 || m.stage == 0 {
-            return FormModel { stage: 1, progress: 0, ..m };
+        if m.confirm_run {
+            return ShowcaseModel { stage: 1, vhs_step: 0, ..m };
         }
+        return ShowcaseModel { running: false, ..m };
     }
     if key == "right" || key == " " {
-        if m.focus == 1 { return FormModel { format_idx: (m.format_idx + 1) % 3, ..m }; }
-        if m.focus == 2 { return FormModel { region_idx: (m.region_idx + 1) % 4, ..m }; }
-        if m.focus == 3 { return FormModel { dedup: !m.dedup, ..m }; }
-        if m.focus == 4 { return FormModel { bonus: !m.bonus, ..m }; }
+        if m.focus == 1 { return ShowcaseModel { format_idx: (m.format_idx + 1) % 3, ..m }; }
+        if m.focus == 2 { return ShowcaseModel { region_idx: (m.region_idx + 1) % 4, ..m }; }
+        if m.focus == 3 { return ShowcaseModel { dedup: !m.dedup, ..m }; }
+        if m.focus == 4 { return ShowcaseModel { bonus: !m.bonus, ..m }; }
+        if m.focus == 5 { return ShowcaseModel { confirm_run: !m.confirm_run, ..m }; }
     }
     if key == "left" {
-        if m.focus == 1 { return FormModel { format_idx: (m.format_idx + 2) % 3, ..m }; }
-        if m.focus == 2 { return FormModel { region_idx: (m.region_idx + 3) % 4, ..m }; }
+        if m.focus == 1 { return ShowcaseModel { format_idx: (m.format_idx + 2) % 3, ..m }; }
+        if m.focus == 2 { return ShowcaseModel { region_idx: (m.region_idx + 3) % 4, ..m }; }
+        if m.focus == 5 { return ShowcaseModel { confirm_run: !m.confirm_run, ..m }; }
     }
-    if m.focus == 0 && m.stage == 0 {
+    if m.focus == 0 {
         return handle_text_edit(m, key);
     }
     return m;
 }
 
-test "showcase form input, toggles, launch, and animated completion" {
+test "form inputs, in-memory Glow markdown, and VHS typewriter playback" {
     let m = initial_model();
-    let m1 = update(m, "a");
-    assert_eq(m1.job_name, "sales_q4a");
-    let m2 = update(m1, "backspace");
-    assert_eq(m2.job_name, "sales_q4");
+    let m1 = update(m, "x");
+    assert_eq(m1.job_name, "sales_q4x");
+    let m2 = update(m1, "enter");
+    assert_eq(m2.stage, 1);
 
-    let m3 = update(update(m2, "down"), "right");
-    assert_eq(m3.format_idx, 1);
-
-    let m4 = update(m3, "enter");
-    assert_eq(m4.stage, 1);
-    let m5 = update(m4, "tick");
-    assert_eq(m5.progress, 5);
-
-    let frame = render_view(m5);
-    assert(str::contains(frame, "Live Execution"));
-    assert(str::contains(frame, "NDJSON"));
+    let m3 = update(update(update(m2, "tick"), "tick"), "tick");
+    let frame = render_view(m3);
+    assert(str::contains(frame, "sales_q4x — ETL Spec"));
+    assert(str::contains(frame, "vhs — aqo terminal recording"));
 }
 
 fn main() {
@@ -278,7 +297,7 @@ fn main() {
     tui::hide_cursor();
     while m.running {
         render_view(m) |> tui::render;
-        let key = tui::read_key_timeout(100);
+        let key = tui::read_key_timeout(90);
         m = update(m, key);
     }
     tui::show_cursor();
