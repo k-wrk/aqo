@@ -1,6 +1,6 @@
 // examples/aqo_screen.aq — Full-Screen 3-Column Aqo Live Showcase
-// Col 1: Live ETL Benchmark  |  Col 2: Animated Chat  |  Col 3: Glitch-Style Animated Aqo Logo
-// Controls: space pause/resume | r restart animations | q quit
+// Col 1: Animated Toast Stack  |  Col 2: Chat Thread Bubbles  |  Col 3: Faithful Chakana Logo (Glitch/Pulse)
+// Controls: space pause/resume | r restart | q quit
 import std/str;
 import std/slice;
 import std/math;
@@ -30,158 +30,134 @@ fn pad_to_height(text: string, target_lines: int) -> string {
     return out;
 }
 
-fn bar_fill(filled: int, total: int, color: string) -> string {
-    let s = "";
+// =========================================================================
+// Column 1: Animated Toast Notification Stack
+// =========================================================================
+fn toast_card(icon: string, title: string, desc: string, color: string, ttl_pct: int) -> string {
+    let bar = tui::fg_hex("┃ ", color);
+    let top = tui::fg_hex("╭──────────────────────────╮", color);
+    let mid1 = bar + tui::bold(tui::fg_hex(icon + " " + title, color));
+    let mid2 = bar + tui::dim(desc);
+    let prog_w = math::clamp(ttl_pct * 24 / 100, 0, 24);
+    let prog = "";
     let i = 0;
-    while i < total {
-        if i < filled {
-            s = s + "█";
-        } else {
-            s = s + "░";
-        }
+    while i < 24 {
+        if i < prog_w { prog = prog + "━"; } else { prog = prog + "─"; }
         i = i + 1;
     }
-    return tui::fg_hex(s, color);
+    let bot = tui::fg_hex("╰" + prog + "──╯", color);
+    return top + "\n" + mid1 + "\n" + mid2 + "\n" + bot;
 }
 
-fn spark_char(v: int) -> string {
-    return match v % 8 {
-        0 => "▁",
-        1 => "▂",
-        2 => "▃",
-        3 => "▄",
-        4 => "▅",
-        5 => "▆",
-        6 => "▇",
-        _ => "█",
-    };
-}
-
-// =========================================================================
-// Column 1: Live ETL Benchmark (1M CSV rows)
-// =========================================================================
-fn render_benchmark_col(tick: int, col_w: int, inner_h: int) -> string {
-    let bar_w = math::clamp(col_w - 18, 8, 22);
-    let step = math::min(100, (tick % 120) * 2);
-
-    let aqo_pct = math::min(100, step);
-    let go_pct = math::min(100, step * 75 / 100);
-    let node_pct = math::min(100, step * 35 / 100);
-    let py_pct = math::min(100, step * 18 / 100);
-
-    let aqo_ms = 18 + (aqo_pct / 25);
-    let rate = 142000 + ((tick * 733) % 4800);
-
-    let wave = "";
-    let i = 0;
-    while i < math::clamp(col_w - 6, 12, 28) {
-        let h = (tick + i * 2) % 14;
-        let lvl = match h > 7 { true => 14 - h, false => h };
-        wave = wave + spark_char(lvl);
-        i = i + 1;
-    }
-
-    let body = tui::bold(tui::fg_hex("1M CSV Rows • GROUP BY", "#F8FAFC")) + "\n"
-        + tui::dim("Throughput: ${rate} rows/s") + "\n\n"
-        + tui::bold(tui::fg_hex("Aqo   ", "#D99B43")) + bar_fill(aqo_pct * bar_w / 100, bar_w, "#D99B43") + " ${aqo_ms}ms\n"
-        + tui::fg_hex("Go    ", "#38BDF8") + bar_fill(go_pct * bar_w / 100, bar_w, "#38BDF8") + " 29ms\n"
-        + tui::fg_hex("Node  ", "#34D399") + bar_fill(node_pct * bar_w / 100, bar_w, "#34D399") + " 74ms\n"
-        + tui::fg_hex("Python", "#94A3B8") + bar_fill(py_pct * bar_w / 100, bar_w, "#94A3B8") + " 165ms\n\n"
-        + tui::dim("Live CPU / COW Pulse:") + "\n"
-        + tui::fg_hex(wave, "#D99B43") + "\n\n"
-        + tui::fg_hex("● ", "#34D399") + "GC Pauses: " + tui::bold("0 ms") + "\n"
-        + tui::fg_hex("● ", "#D99B43") + "Memory:    " + tui::bold("O(1) stream") + "\n"
-        + tui::fg_hex("● ", "#38BDF8") + "Binary:    " + tui::bold("Single native");
-
-    return tui::panel("1. Benchmark", pad_to_height(body, inner_h), col_w);
-}
-
-// =========================================================================
-// Column 2: Animated Live Chat Conversation
-// =========================================================================
-fn render_chat_col(tick: int, col_w: int, inner_h: int) -> string {
-    let phase = (tick / 8) % 9;
-    let ana = tui::bold(tui::fg_hex("Ana", "#38BDF8"));
-    let beto = tui::bold(tui::fg_hex("Beto", "#D99B43"));
-
-    let out = tui::dim("#etl-migration  •  2 online") + "\n"
-        + tui::dim("────────────────────────") + "\n";
+fn render_toast_col(tick: int, col_w: int, inner_h: int) -> string {
+    let phase = (tick / 6) % 10;
+    let out = tui::dim("Live Event Toasts • stack=4") + "\n\n";
 
     if phase >= 0 {
-        out = out + ana + ": Did you test the new CSV job?\n\n";
-    }
-    if phase >= 1 {
-        out = out + beto + ": Yes! Rewrote it in Aqo.\n\n";
+        let ttl = math::max(10, 100 - (phase * 10));
+        out = out + toast_card("✓", "ETL Completed", "12,400 rows in 18ms", "#34D399", ttl) + "\n";
     }
     if phase >= 2 {
-        out = out + ana + ": How fast was 1M rows?\n\n";
-    }
-    if phase >= 3 {
-        out = out + beto + ": 18ms, zero GC pauses.\n\n";
+        let ttl = math::max(15, 100 - ((phase - 2) * 10));
+        out = out + toast_card("⚡", "COW Zero-Copy", "Slice rc=1 mutated in-place", "#D99B43", ttl) + "\n";
     }
     if phase >= 4 {
-        out = out + ana + ": Nice! What about memory?\n\n";
-    }
-    if phase >= 5 {
-        out = out + beto + ": fs::each_line kept it O(1)!\n\n";
+        let ttl = math::max(20, 100 - ((phase - 4) * 10));
+        out = out + toast_card("⚠", "2 Rows Skipped", "Empty amount in batch #4", "#FBBF24", ttl) + "\n";
     }
     if phase >= 6 {
-        out = out + ana + ": Ship it to prod today!\n\n";
-    }
-    if phase >= 7 {
-        out = out + beto + ": Built single binary. Done!\n\n";
+        let ttl = math::max(25, 100 - ((phase - 6) * 10));
+        out = out + toast_card("ℹ", "Binary Ready", "Single native build (42KB)", "#38BDF8", ttl);
     }
 
-    let typing = match (phase % 2) == 0 {
-        true => tui::spinner(tick) + " " + tui::dim("Beto is typing..."),
-        false => tui::spinner(tick) + " " + tui::dim("Ana is typing..."),
-    };
-    if phase < 8 {
-        out = out + typing;
-    } else {
-        out = out + tui::fg_hex("✓ ", "#34D399") + tui::dim("Deployed v0.1.0");
-    }
-
-    return tui::panel("2. Live Chat", pad_to_height(out, inner_h), col_w);
+    return tui::panel("1. Toast Stack", pad_to_height(out, inner_h), col_w);
 }
 
 // =========================================================================
-// Column 3: Detailed Glitch / Signal-Style Animated Aqo Logo
+// Column 2: Chat Thread with Styled Bubbles & Typing Indicator
+// =========================================================================
+fn left_bubble(sender: string, msg: string, time: string) -> string {
+    let head = tui::bold(tui::fg_hex(sender, "#38BDF8")) + " " + tui::dim(time);
+    let box_msg = tui::fg_hex("╭────────────────────────╮", "#38BDF8") + "\n"
+        + tui::fg_hex("│ ", "#38BDF8") + msg + "\n"
+        + tui::fg_hex("╰────────────────────────╯", "#38BDF8");
+    return head + "\n" + box_msg;
+}
+
+fn right_bubble(sender: string, msg: string, time: string) -> string {
+    let head = "       " + tui::dim(time) + " " + tui::bold(tui::fg_hex(sender, "#D99B43"));
+    let box_msg = "   " + tui::fg_hex("╭────────────────────────╮", "#D99B43") + "\n"
+        + "   " + tui::fg_hex("│ ", "#D99B43") + msg + "\n"
+        + "   " + tui::fg_hex("╰────────────────────────╯", "#D99B43");
+    return head + "\n" + box_msg;
+}
+
+fn typing_dots(tick: int) -> string {
+    return match (tick / 2) % 3 {
+        0 => "● ○ ○",
+        1 => "○ ● ○",
+        _ => "○ ○ ●",
+    };
+}
+
+fn render_chat_col(tick: int, col_w: int, inner_h: int) -> string {
+    let phase = (tick / 10) % 6;
+    let out = tui::dim("#aqo-core  •  thread (4)") + "\n\n";
+
+    if phase >= 0 {
+        out = out + left_bubble("Ana", "Did the CSV job finish?", "12:01") + "\n";
+    }
+    if phase >= 1 {
+        out = out + right_bubble("Beto", "18ms! Zero GC pauses.", "12:01") + "\n";
+    }
+    if phase >= 2 {
+        out = out + left_bubble("Ana", "And memory on 1M rows?", "12:02") + "\n";
+    }
+    if phase >= 3 {
+        out = out + right_bubble("Beto", "O(1) via fs::each_line", "12:02") + "\n";
+    }
+
+    if phase < 4 {
+        let who = match (phase % 2) == 0 { true => "Beto", false => "Ana" };
+        out = out + tui::fg_hex(typing_dots(tick), "#D99B43") + " " + tui::dim("${who} is typing...");
+    } else {
+        out = out + tui::fg_hex("✓ ", "#34D399") + tui::dim("Thread resolved • deployed");
+    }
+
+    return tui::panel("2. Chat Thread", pad_to_height(out, inner_h), col_w);
+}
+
+// =========================================================================
+// Column 3: Faithful Double-Stepped Aqo Chakana Logo (with Glitch & Pulse)
 // =========================================================================
 fn render_logo_col(tick: int, col_w: int, inner_h: int) -> string {
     let cycle = tick % 24;
-    let is_glitch = (cycle == 10 || cycle == 11 || cycle == 22);
-    let gem_phase = (tick / 3) % 4;
-    let gem_c = match gem_phase {
+    let glitch = (cycle == 11 || cycle == 23);
+    let gem_c = match (tick / 3) % 4 {
         0 => "#B4732A",
         1 => "#D99B43",
         2 => "#F5C26B",
         _ => "#D99B43",
     };
-    let w = "#F1F5F9";
-    let g_shift = match is_glitch { true => "  ", false => "" };
-    let scan_c = match is_glitch { true => "#FF5F56", false => "#64748B" };
+    let w = match glitch { true => "#94A3B8", false => "#F1F5F9" };
+    let gs = match glitch { true => " ", false => "" };
 
-    let top_bar = match is_glitch {
+    let status = match glitch {
         true => tui::fg_hex("▓▒░ SIGNAL GLITCH ░▒▓", "#FF5F56"),
-        false => tui::fg_hex("░▒▓  SIGNAL LOCK  ▓▒░", "#D99B43"),
+        false => tui::fg_hex("░▒▓  AQO CHAKANA  ▓▒░", "#D99B43"),
     };
 
-    let core = match is_glitch {
-        true => tui::bold(tui::fg_hex("╳", "#FF5F56")),
-        false => tui::bold(tui::fg_hex("◆", gem_c)),
-    };
-
-    let l0 = "        " + tui::fg_hex("████████", w);
-    let l1 = g_shift + "      " + tui::fg_hex("██", w) + "        " + tui::fg_hex("██", w);
-    let l2 = "    " + tui::fg_hex("██", w) + "     " + tui::fg_hex("╱╲", gem_c) + "     " + tui::fg_hex("██", w);
-    let l3 = g_shift + "  " + tui::fg_hex("██", w) + "      " + tui::fg_hex("╱  ╲", gem_c) + "      " + tui::fg_hex("██", w);
-    let l4 = "  " + tui::fg_hex("██", w) + "     " + tui::fg_hex("╱ ", gem_c) + core + tui::fg_hex("  ╲", gem_c) + "     " + tui::fg_hex("██", w);
-    let l5 = g_shift + "  " + tui::fg_hex("██", w) + "     " + tui::fg_hex("╲ ", gem_c) + core + tui::fg_hex("  ╱", gem_c) + "     " + tui::fg_hex("██", w);
-    let l6 = "  " + tui::fg_hex("██", w) + "      " + tui::fg_hex("╲  ╱", gem_c) + "      " + tui::fg_hex("██", w);
-    let l7 = g_shift + "    " + tui::fg_hex("██", w) + "     " + tui::fg_hex("╲╱", gem_c) + "     " + tui::fg_hex("██", w);
-    let l8 = "      " + tui::fg_hex("██", w) + "        " + tui::fg_hex("██", w);
-    let l9 = g_shift + "        " + tui::fg_hex("████████", w);
+    // Faithful double-outlined stepped Chakana with cardinal notches + center amber diamond
+    let r0  = "          " + tui::fg_hex("┏━━━━━━┓", w);
+    let r1  = gs + "        " + tui::fg_hex("┏━┛  ┏┓  ┗━┓", w);
+    let r2  = "      " + tui::fg_hex("┏━┛  ┏━┛┗━┓  ┗━┓", w);
+    let r3  = gs + "    " + tui::fg_hex("┏━┛  ┏━┛ ", w) + tui::fg_hex("╱╲", gem_c) + tui::fg_hex(" ┗━┓  ┗━┓", w);
+    let r4  = "    " + tui::fg_hex("┃ ┏━━┛  ", w) + tui::fg_hex("╱  ╲", gem_c) + tui::fg_hex("  ┗━━┓ ┃", w);
+    let r5  = gs + "    " + tui::fg_hex("┃ ┗━━┓  ", w) + tui::fg_hex("╲  ╱", gem_c) + tui::fg_hex("  ┏━━┛ ┃", w);
+    let r6  = "    " + tui::fg_hex("┗━┓  ┗━┓ ", w) + tui::fg_hex("╲╱", gem_c) + tui::fg_hex(" ┏━┛  ┏━┛", w);
+    let r7  = gs + "      " + tui::fg_hex("┗━┓  ┗━┓┏━┛  ┏━┛", w);
+    let r8  = "        " + tui::fg_hex("┗━┓  ┗┛  ┏━┛", w);
+    let r9  = gs + "          " + tui::fg_hex("┗━━━━━━┛", w);
 
     let noise = match (tick % 4) {
         0 => "· ░ · ▒ · ▓ · ▒ · ░ ·",
@@ -190,29 +166,29 @@ fn render_logo_col(tick: int, col_w: int, inner_h: int) -> string {
         _ => "▒ · ▓ · ▒ · ░ · · ░ ·",
     };
 
-    let body = "  " + top_bar + "\n\n"
-        + l0 + "\n" + l1 + "\n" + l2 + "\n" + l3 + "\n" + l4 + "\n"
-        + l5 + "\n" + l6 + "\n" + l7 + "\n" + l8 + "\n" + l9 + "\n\n"
-        + "     " + tui::bold(tui::fg_hex("A  Q  O   0.1", gem_c)) + "\n"
-        + "  " + tui::fg_hex(noise, scan_c);
+    let body = "    " + status + "\n\n"
+        + r0 + "\n" + r1 + "\n" + r2 + "\n" + r3 + "\n" + r4 + "\n"
+        + r5 + "\n" + r6 + "\n" + r7 + "\n" + r8 + "\n" + r9 + "\n\n"
+        + "       " + tui::bold(tui::fg_hex("A  Q  O   0.1", gem_c)) + "\n"
+        + "    " + tui::fg_hex(noise, gem_c);
 
-    return tui::panel("3. Aqo Signal", pad_to_height(body, inner_h), col_w);
+    return tui::panel("3. Aqo Logo", pad_to_height(body, inner_h), col_w);
 }
 
 fn render_view(s: ShowcaseState) -> string {
     let w = tui::term_width();
     let h = tui::term_height();
-    let col_w = math::max(26, (w - 4) / 3);
-    let inner_h = math::max(15, h - 6);
+    let col_w = math::max(30, (w - 4) / 3);
+    let inner_h = math::max(18, h - 6);
 
-    let status = match s.paused {
+    let badge = match s.paused {
         true => tui::badge("PAUSED", "gray"),
         false => tui::badge("LIVE", "green"),
     };
-    let header = tui::badge("AQO LIVE", "amber") + "  " + tui::spinner(s.tick) + " " + status
-        + "  " + tui::dim("3-Column Full-Screen Showcase");
+    let header = tui::badge("AQO STUDIO", "amber") + "  " + tui::spinner(s.tick) + " " + badge
+        + "  " + tui::dim("Toast Stack  •  Chat Thread  •  Chakana Logo");
 
-    let c1 = render_benchmark_col(s.tick, col_w, inner_h);
+    let c1 = render_toast_col(s.tick, col_w, inner_h);
     let c2 = render_chat_col(s.tick, col_w, inner_h);
     let c3 = render_logo_col(s.tick, col_w, inner_h);
 
@@ -237,14 +213,13 @@ fn update(s: ShowcaseState, key: string) -> ShowcaseState {
     return s;
 }
 
-test "3-column full-screen showcase renders benchmark, chat, and glitch logo" {
+test "3-column showcase renders toast stack, chat thread, and chakana logo" {
     let s = initial_state();
-    let s2 = update(update(s, "tick"), "tick");
-    let frame = render_view(s2);
-    assert(str::contains(frame, "1. Benchmark"));
-    assert(str::contains(frame, "2. Live Chat"));
-    assert(str::contains(frame, "3. Aqo Signal"));
-    assert(str::contains(frame, "1M CSV Rows"));
+    let frame = render_view(update(s, "tick"));
+    assert(str::contains(frame, "1. Toast Stack"));
+    assert(str::contains(frame, "2. Chat Thread"));
+    assert(str::contains(frame, "3. Aqo Logo"));
+    assert(str::contains(frame, "ETL Completed"));
 }
 
 fn main() {
