@@ -61,7 +61,7 @@ fn styled_bar(pct: int, width: int, fill_ch: string, head_ch: string, empty_ch: 
 }
 
 fn mini_toast(icon: string, title: string, desc: string, color: string, pad_left: string) -> string {
-    let t = str::pad_right(icon + " " + title, 21, " ");
+    let t = icon + " " + str::pad_right(title, 19, " ");
     let d = str::pad_right(desc, 21, " ");
     return pad_left + tui::fg_hex("╭───────────────────────╮", color) + "\n"
         + pad_left + tui::fg_hex("│ ", color) + tui::bold(tui::fg_hex(t, color)) + tui::fg_hex(" │", color) + "\n"
@@ -173,9 +173,31 @@ fn render_chat_col(tick: int, col_w: int, inner_h: int) -> string {
 }
 
 // =========================================================================
-// Column 3: Faithful Double-Stepped Aqo Chakana Logo (with Glitch & Pulse)
+// Column 3: Full-Column Animated Sand Field + Faithful Chakana Logo
 // =========================================================================
+fn wave_row(row: int, width: int, tick: int) -> string {
+    let out = "";
+    let x = 0;
+    while x < width {
+        let v = (x + row * 3 + tick) % 12;
+        if v == 0 {
+            out = out + tui::fg_hex("◈", "#D99B43");
+        } else if v == 1 || v == 11 {
+            out = out + tui::fg_hex("•", "#94A3B8");
+        } else if v == 2 || v == 10 {
+            out = out + tui::dim("∘");
+        } else if v == 6 {
+            out = out + tui::dim("·");
+        } else {
+            out = out + " ";
+        }
+        x = x + 1;
+    }
+    return out;
+}
+
 fn render_logo_col(tick: int, col_w: int, inner_h: int) -> string {
+    let inner_w = math::max(26, col_w - 4);
     let cycle = tick % 24;
     let glitch = (cycle == 11 || cycle == 23);
     let gem_c = match (tick / 3) % 4 {
@@ -185,37 +207,42 @@ fn render_logo_col(tick: int, col_w: int, inner_h: int) -> string {
         _ => "#D99B43",
     };
     let w = match glitch { true => "#94A3B8", false => "#F1F5F9" };
+    let pad_l = repeat_str(" ", math::max(0, (inner_w - 24) / 2));
     let gs = match glitch { true => " ", false => "" };
 
-    let status = match glitch {
-        true => tui::fg_hex("▓▒░ SIGNAL GLITCH ░▒▓", "#FF5F56"),
-        false => tui::fg_hex("░▒▓  AQO CHAKANA  ▓▒░", "#D99B43"),
-    };
+    // Top animated sand/wave field filling space above logo
+    let top_rows = math::max(2, (inner_h - 13) / 2);
+    let body = "";
+    let r = 0;
+    while r < top_rows {
+        body = body + wave_row(r, inner_w, tick) + "\n";
+        r = r + 1;
+    }
 
-    // Faithful double-outlined stepped Chakana with cardinal notches + center amber diamond
-    let r0  = "          " + tui::fg_hex("┏━━━━━━┓", w);
-    let r1  = gs + "        " + tui::fg_hex("┏━┛  ┏┓  ┗━┓", w);
-    let r2  = "      " + tui::fg_hex("┏━┛  ┏━┛┗━┓  ┗━┓", w);
-    let r3  = gs + "    " + tui::fg_hex("┏━┛  ┏━┛ ", w) + tui::fg_hex("╱╲", gem_c) + tui::fg_hex(" ┗━┓  ┗━┓", w);
-    let r4  = "    " + tui::fg_hex("┃ ┏━━┛  ", w) + tui::fg_hex("╱  ╲", gem_c) + tui::fg_hex("  ┗━━┓ ┃", w);
-    let r5  = gs + "    " + tui::fg_hex("┃ ┗━━┓  ", w) + tui::fg_hex("╲  ╱", gem_c) + tui::fg_hex("  ┏━━┛ ┃", w);
-    let r6  = "    " + tui::fg_hex("┗━┓  ┗━┓ ", w) + tui::fg_hex("╲╱", gem_c) + tui::fg_hex(" ┏━┛  ┏━┛", w);
-    let r7  = gs + "      " + tui::fg_hex("┗━┓  ┗━┓┏━┛  ┏━┛", w);
-    let r8  = "        " + tui::fg_hex("┗━┓  ┗┛  ┏━┛", w);
-    let r9  = gs + "          " + tui::fg_hex("┗━━━━━━┛", w);
+    // Faithful double-outlined stepped Chakana centered in column
+    let r0 = pad_l + "        " + tui::fg_hex("┏━━━━━━┓", w);
+    let r1 = pad_l + gs + "      " + tui::fg_hex("┏━┛  ┏┓  ┗━┓", w);
+    let r2 = pad_l + "    " + tui::fg_hex("┏━┛  ┏━┛┗━┓  ┗━┓", w);
+    let r3 = pad_l + gs + "  " + tui::fg_hex("┏━┛  ┏━┛ ", w) + tui::fg_hex("╱╲", gem_c) + tui::fg_hex(" ┗━┓  ┗━┓", w);
+    let r4 = pad_l + "  " + tui::fg_hex("┃ ┏━━┛  ", w) + tui::fg_hex("╱  ╲", gem_c) + tui::fg_hex("  ┗━━┓ ┃", w);
+    let r5 = pad_l + gs + "  " + tui::fg_hex("┃ ┗━━┓  ", w) + tui::fg_hex("╲  ╱", gem_c) + tui::fg_hex("  ┏━━┛ ┃", w);
+    let r6 = pad_l + "  " + tui::fg_hex("┗━┓  ┗━┓ ", w) + tui::fg_hex("╲╱", gem_c) + tui::fg_hex(" ┏━┛  ┏━┛", w);
+    let r7 = pad_l + gs + "    " + tui::fg_hex("┗━┓  ┗━┓┏━┛  ┏━┛", w);
+    let r8 = pad_l + "      " + tui::fg_hex("┗━┓  ┗┛  ┏━┛", w);
+    let r9 = pad_l + gs + "        " + tui::fg_hex("┗━━━━━━┛", w);
+    let label = pad_l + "     " + tui::bold(tui::fg_hex("A  Q  O   0.1", gem_c));
 
-    let noise = match (tick % 4) {
-        0 => "· ░ · ▒ · ▓ · ▒ · ░ ·",
-        1 => "░ · ▒ · ▓ · ▒ · ░ · ·",
-        2 => "· ▒ · ▓ · ▒ · ░ · · ░",
-        _ => "▒ · ▓ · ▒ · ░ · · ░ ·",
-    };
+    body = body + r0 + "\n" + r1 + "\n" + r2 + "\n" + r3 + "\n" + r4 + "\n"
+        + r5 + "\n" + r6 + "\n" + r7 + "\n" + r8 + "\n" + r9 + "\n" + label;
 
-    let body = "    " + status + "\n\n"
-        + r0 + "\n" + r1 + "\n" + r2 + "\n" + r3 + "\n" + r4 + "\n"
-        + r5 + "\n" + r6 + "\n" + r7 + "\n" + r8 + "\n" + r9 + "\n\n"
-        + "       " + tui::bold(tui::fg_hex("A  Q  O   0.1", gem_c)) + "\n"
-        + "    " + tui::fg_hex(noise, gem_c);
+    // Bottom animated sand/wave field filling remaining height
+    let used = top_rows + 11;
+    let bot_rows = math::max(2, inner_h - used);
+    let b = 0;
+    while b < bot_rows {
+        body = body + "\n" + wave_row(b + 5, inner_w, tick);
+        b = b + 1;
+    }
 
     return tui::panel("3. Aqo Logo", pad_to_height(body, inner_h), col_w);
 }
