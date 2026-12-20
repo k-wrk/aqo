@@ -3,6 +3,9 @@
 
 ; Keywords
 [
+  "import"
+  "extern"
+  "test"
   "fn"
   "struct"
   "union"
@@ -26,8 +29,11 @@
 (fn_declaration
   name: (identifier) @function)
 
+(extern_fn_declaration
+  name: (identifier) @function)
+
 (call_expression
-  function: (identifier) @function)
+  function: _ @function)
 
 ; Fields & Parameters
 (parameter
@@ -62,6 +68,9 @@
   "->"
   "=>"
   "::"
+  ".."
+  "?"
+  "|"
   "+"
   "-"
   "*"

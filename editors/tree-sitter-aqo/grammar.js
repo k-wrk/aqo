@@ -15,9 +15,41 @@ module.exports = grammar({
   rules: {
     source_file: ($) => repeat($._item),
 
-    _item: ($) => choice($.fn_declaration, $.struct_declaration, $.union_declaration),
+    _item: ($) =>
+      choice(
+        $.import_declaration,
+        $.extern_fn_declaration,
+        $.fn_declaration,
+        $.struct_declaration,
+        $.union_declaration,
+        $.test_declaration
+      ),
 
     // --- Declarations ---
+
+    import_declaration: ($) =>
+      seq(
+        "import",
+        optional(seq(".", "/")),
+        $.identifier,
+        repeat(seq("/", $.identifier)),
+        ";"
+      ),
+
+    extern_fn_declaration: ($) =>
+      seq(
+        "extern",
+        "fn",
+        field("name", $.identifier),
+        "(",
+        commaSep($.parameter),
+        ")",
+        optional(seq("->", field("return_type", $._type))),
+        ";"
+      ),
+
+    test_declaration: ($) =>
+      seq("test", field("name", $.string_literal), field("body", $.block)),
 
     struct_declaration: ($) =>
       seq(
@@ -73,7 +105,7 @@ module.exports = grammar({
 
     generic_type: ($) =>
       seq(
-        field("name", choice("Slice", "Option", "Result", $.type_identifier)),
+        field("name", choice("Slice", "Map", "Option", "Result", $.type_identifier)),
         "[",
         commaSep1($._type),
         "]"
@@ -139,6 +171,8 @@ module.exports = grammar({
         $.pipe_expression,
         $.binary_expression,
         $.unary_expression,
+        $.try_expression,
+        $.lambda_expression,
         $.call_expression,
         $.field_expression,
         $.index_expression,
@@ -148,6 +182,14 @@ module.exports = grammar({
         $.slice_literal,
         $.block,
         $.primary_expression
+      ),
+
+    try_expression: ($) => prec(10, seq($._expression, "?")),
+
+    lambda_expression: ($) =>
+      prec.right(
+        0,
+        seq("|", commaSep($.identifier), "|", field("body", $._expression))
       ),
 
     pipe_expression: ($) =>
@@ -172,7 +214,7 @@ module.exports = grammar({
       prec(
         9,
         seq(
-          field("function", $.identifier),
+          field("function", choice($.identifier, seq($.identifier, "::", $.identifier))),
           "(",
           commaSep($._expression),
           ")"
@@ -195,9 +237,11 @@ module.exports = grammar({
       seq(
         field("name", $.type_identifier),
         "{",
-        commaSep($.field_initializer),
+        commaSep(choice($.field_initializer, $.struct_update)),
         "}"
       ),
+
+    struct_update: ($) => seq("..", $._expression),
 
     field_initializer: ($) =>
       seq(field("name", $.identifier), ":", field("value", $._expression)),
@@ -263,6 +307,7 @@ module.exports = grammar({
         $.float_literal,
         $.boolean_literal,
         $.string_literal,
+        seq($.identifier, "::", $.identifier),
         $.identifier,
         seq("(", $._expression, ")")
       ),
