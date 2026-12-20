@@ -59,11 +59,11 @@ fn render_toast_col(tick: int, col_w: int, inner_h: int) -> string {
     }
     if phase >= 2 {
         let ttl = math::max(15, 100 - ((phase - 2) * 10));
-        out = out + toast_card("⚡", "COW Zero-Copy", "Slice rc=1 mutated in-place", "#D99B43", ttl) + "\n";
+        out = out + toast_card("✦", "COW Zero-Copy", "Slice rc=1 mutated in-place", "#D99B43", ttl) + "\n";
     }
     if phase >= 4 {
         let ttl = math::max(20, 100 - ((phase - 4) * 10));
-        out = out + toast_card("⚠", "2 Rows Skipped", "Empty amount in batch #4", "#FBBF24", ttl) + "\n";
+        out = out + toast_card("!", "2 Rows Skipped", "Empty amount in batch #4", "#FBBF24", ttl) + "\n";
     }
     if phase >= 6 {
         let ttl = math::max(25, 100 - ((phase - 6) * 10));
@@ -78,17 +78,19 @@ fn render_toast_col(tick: int, col_w: int, inner_h: int) -> string {
 // =========================================================================
 fn left_bubble(sender: string, msg: string, time: string) -> string {
     let head = tui::bold(tui::fg_hex(sender, "#38BDF8")) + " " + tui::dim(time);
-    let box_msg = tui::fg_hex("╭────────────────────────╮", "#38BDF8") + "\n"
-        + tui::fg_hex("│ ", "#38BDF8") + msg + "\n"
-        + tui::fg_hex("╰────────────────────────╯", "#38BDF8");
+    let padded = str::pad_right(msg, 23, " ");
+    let box_msg = tui::fg_hex("╭─────────────────────────╮", "#38BDF8") + "\n"
+        + tui::fg_hex("│ ", "#38BDF8") + padded + tui::fg_hex(" │", "#38BDF8") + "\n"
+        + tui::fg_hex("╰─────────────────────────╯", "#38BDF8");
     return head + "\n" + box_msg;
 }
 
 fn right_bubble(sender: string, msg: string, time: string) -> string {
     let head = "       " + tui::dim(time) + " " + tui::bold(tui::fg_hex(sender, "#D99B43"));
-    let box_msg = "   " + tui::fg_hex("╭────────────────────────╮", "#D99B43") + "\n"
-        + "   " + tui::fg_hex("│ ", "#D99B43") + msg + "\n"
-        + "   " + tui::fg_hex("╰────────────────────────╯", "#D99B43");
+    let padded = str::pad_right(msg, 23, " ");
+    let box_msg = "  " + tui::fg_hex("╭─────────────────────────╮", "#D99B43") + "\n"
+        + "  " + tui::fg_hex("│ ", "#D99B43") + padded + tui::fg_hex(" │", "#D99B43") + "\n"
+        + "  " + tui::fg_hex("╰─────────────────────────╯", "#D99B43");
     return head + "\n" + box_msg;
 }
 
