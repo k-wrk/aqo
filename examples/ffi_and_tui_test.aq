@@ -1,0 +1,52 @@
+// examples/ffi_and_tui_test.aq — C FFI (extern fn) + Charm-inspired std/tui
+import std/str;
+import std/tui;
+
+extern fn abs(x: int) -> int;
+extern fn atoi(s: string) -> int;
+
+test "C FFI extern fn calls" {
+    assert_eq(abs(-42), 42);
+    assert_eq(atoi("2026"), 2026);
+}
+
+test "std/tui components" {
+    let banner = "Aqo ETL" |> tui::bold |> tui::fg("amber") |> tui::box_rounded;
+    assert(str::contains(banner, "╭"));
+    assert(str::contains(banner, "Aqo ETL"));
+
+    let bar = tui::progress_bar(75, 100, 20);
+    assert(str::contains(bar, "75%"));
+
+    let tbl = tui::table(
+        ["Região", "Pedidos", "Receita"],
+        [
+            ["sul", "12", "R$ 4.500"],
+            ["norte", "7", "R$ 2.100"],
+        ]
+    );
+    assert(str::contains(tbl, "Região"));
+    assert(str::contains(tbl, "R$ 4.500"));
+}
+
+fn main() {
+    "Aqo ETL Pipeline — Concluído!"
+        |> tui::bold
+        |> tui::fg("amber")
+        |> tui::box_rounded
+        |> println;
+
+    println("");
+    tui::progress_bar(75, 100, 24) |> println;
+    println("");
+
+    let tbl = tui::table(
+        ["Região", "Pedidos", "Receita"],
+        [
+            ["sul", "12", "R$ 4.500"],
+            ["sudeste", "28", "R$ 9.800"],
+            ["norte", "7", "R$ 2.100"],
+        ]
+    );
+    println(tbl);
+}

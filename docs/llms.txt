@@ -1,0 +1,42 @@
+# Aqo
+
+> Aqo (.aq) is a minimalist, explicit programming language with a lean functional core, built for ETL, batch data processing, and fast native CLIs. No OOP, no GC (RC + Copy-on-Write on Slice/Map/String), no lifetime annotations.
+
+## Full Context
+
+- [Full Documentation (llms-full.txt)](./llms-full.txt): Complete Aqo language reference, standard library, and examples in a single file.
+
+## Getting Started
+
+- [Basic Types](./guide/basic-types.md): `int`, `float`, `bool`, `string`, `unit`, local `let` inference.
+- [Operators & Pipe](./guide/basic-operators.md): Arithmetic, logic, comparisons, and the `|>` pipe operator.
+- [Pattern Matching & Unions](./guide/pattern-matching.md): Tagged `union`, exhaustive `match`, `Option[T]`, `Result[T, E]`, and `?` error propagation.
+- [Control Flow](./guide/control-flow.md): `if`/`else`, `for ... in`, `while`, `return`.
+- [Functions](./guide/functions.md): Explicit signatures and standard prelude.
+- [Structs, Slices & Maps](./guide/structs-and-slices.md): Immutable `struct`, `..base` update, `Slice[T]` + lambdas (`filter`/`map`/`fold`), and `Map[string, V]`.
+- [Modules & Tooling](./guide/modules-and-tooling.md): `import std/*`, `import ./local;`, `aqo test`, `aqo fmt`, and `aqo lsp`.
+- [C FFI](./guide/ffi.md): `extern fn` and `-l <lib>` linking.
+
+## Standard Library
+
+- [Prelude](./stdlib/prelude.md)
+- [std/str](./stdlib/str.md)
+- [std/slice](./stdlib/slice.md)
+- [std/map](./stdlib/map.md)
+- [std/fs](./stdlib/fs.md)
+- [std/io](./stdlib/io.md)
+- [std/env](./stdlib/env.md)
+- [std/path](./stdlib/path.md)
+- [std/csv](./stdlib/csv.md)
+- [std/time](./stdlib/time.md)
+- [std/math](./stdlib/math.md)
+- [std/process](./stdlib/process.md)
+- [std/json](./stdlib/json.md)
+- [std/tui](./stdlib/tui.md)
+
+## Examples
+
+- [ETL Walkthrough](./guide/etl-walkthrough.md)
+- [Reading CSV](./examples/reading-csv.md)
+- [Writing Files](./examples/writing-files.md)
+- [Building a CLI](./examples/building-cli.md)

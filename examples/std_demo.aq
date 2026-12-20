@@ -1,0 +1,53 @@
+// examples/std_demo.aq — Exercising all Aqo Standard Library layers
+import std/str;
+import std/slice;
+import std/fs;
+import std/env;
+import std/path;
+import std/csv;
+import std/time;
+import std/math;
+import std/process;
+
+fn main() {
+    let t0 = time::now_unix_ms();
+
+    // std/str + pipe
+    let cleaned = "  hello,aqo,world  " |> str::trim |> str::to_upper;
+    println("str: " + cleaned);
+
+    // std/csv
+    let cols = csv::parse_line("1,\"Ana, Silva\",450", ",");
+    let amount = match str::parse_int(cols[2]) {
+        Ok(v) => v,
+        Err(_) => 0,
+    };
+    println("csv: " + cols[1] + " -> " + int_to_string(amount));
+
+    // std/slice + std/math
+    let nums = [10, 20, 30, 40] |> slice::reverse |> slice::take(2);
+    let clamped = math::clamp(nums[0], 0, 35);
+    println("slice+math: " + int_to_string(clamped));
+
+    // std/path + std/fs
+    let tmp_file = path::join("/tmp", "aqo_std_demo.csv");
+    let row_out = csv::format_row(["id", "total"], ",") + "\n1," + int_to_string(amount) + "\n";
+    let _ = fs::write_string(tmp_file, row_out);
+    match fs::read_to_string(tmp_file) {
+        Ok(text) => println("fs: read " + int_to_string(str::len(text)) + " bytes (" + path::extension(tmp_file) + ")"),
+        Err(e) => eprintln("fs err: " + e),
+    }
+    let _ = fs::remove(tmp_file);
+
+    // std/env + std/process
+    let argc = env::args() |> slice::len;
+    println("env: argc=" + int_to_string(argc));
+
+    match process::run("echo aqo-ok") {
+        Ok(out) => println("process: " + str::trim(out)),
+        Err(e) => eprintln("process err: " + e),
+    }
+
+    let dt = time::elapsed_ms(t0);
+    println("elapsed_ms: " + int_to_string(dt));
+}

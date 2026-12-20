@@ -1,0 +1,19 @@
+id = "aqo"
+name = "Aqo"
+version = "0.1.0"
+schema_version = 1
+authors = ["Ricardo"]
+description = "Syntax highlighting and language support for the Aqo (.aq) programming language"
+repository = "https://github.com/your-org/aqo"
+
+[grammars.aqo]
+# Para desenvolvimento local no Zed:
+# 1. Gere o parser em editors/tree-sitter-aqo: `tree-sitter generate`
+# 2. Faça um commit git em editors/tree-sitter-aqo: `git init && git add -A && git commit -m "init"`
+# 3. Substitua `rev` abaixo pelo hash retornado por `git rev-parse HEAD`
+repository = "file:///Users/ricardo/Project/k-wrk/Aqo/editors/tree-sitter-aqo"
+rev = "147ddf59ff87d5d87fe7ee83a946e6b8b4f3eac1"
+
+[language_servers.aqo-lsp]
+name = "Aqo Language Server"
+languages = ["Aqo"]

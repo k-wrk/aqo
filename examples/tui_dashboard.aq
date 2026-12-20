@@ -1,0 +1,85 @@
+// examples/tui_dashboard.aq — Interactive multi-panel ETL dashboard
+// Demonstrates: Charm (Bubble Tea + Lipgloss + Bubbles + Glamour) + Ratatui panels
+import std/str;
+import std/slice;
+import std/tui;
+import std/math;
+
+struct Model {
+    selected: int,
+    tick: int,
+    running: bool,
+}
+
+fn render_view(m: Model) -> string {
+    let header = tui::badge("AQO ETL", "amber") + "  " + tui::spinner(m.tick) + " "
+        + tui::fg_hex("Monitor de Pipelines em Tempo Real", "#F1F5F9");
+
+    let pipelines = [
+        "vendas_2026.csv",
+        "clientes_crm.jsonl",
+        "estoque_diario.csv",
+    ];
+
+    let left_panel = tui::panel("Pipelines", tui::list(pipelines, m.selected), 28);
+
+    let detail_md = match m.selected {
+        0 => "# Vendas 2026\n- Status: OK\n- Registros: 12.400\n> Pipeline concluído em 18ms",
+        1 => "# Clientes CRM\n- Status: Rodando\n- Formato: NDJSON streaming\n> Memória constante O(1)",
+        _ => "# Estoque Diário\n- Status: Aguardando\n- Destino: relatorio.csv\n> Próxima execução: 00:00",
+    };
+
+    let detail_body = tui::vstack(
+        tui::markdown(detail_md),
+        tui::progress_bar(75, 100, 26),
+        1
+    );
+    let right_panel = tui::panel("Detalhes", detail_body, 44);
+
+    let body = tui::hstack(left_panel, right_panel, 2);
+    let content = tui::vstack(header, body, 1);
+    let content_lines = slice::len(str::split(content, "\n"));
+    let h = tui::term_height();
+    let pad_lines = math::max(1, h - content_lines - 2);
+    let footer = tui::dim("↑/↓ navegar  •  q sair");
+
+    return tui::vstack(content, footer, pad_lines);
+}
+
+fn update(m: Model, key: string) -> Model {
+    return match key {
+        "q" => Model { running: false, ..m },
+        "esc" => Model { running: false, ..m },
+        "down" => Model { selected: math::min(2, m.selected + 1), ..m },
+        "up" => Model { selected: math::max(0, m.selected - 1), ..m },
+        "tick" => Model { tick: m.tick + 1, ..m },
+        _ => m,
+    };
+}
+
+test "dashboard layout, panels, truecolor, and glamour markdown" {
+    let m = Model { selected: 0, tick: 3, running: true };
+    let frame = render_view(m);
+    assert(str::contains(frame, "Pipelines"));
+    assert(str::contains(frame, "Detalhes"));
+    assert(str::contains(frame, "Vendas 2026"));
+    assert(str::contains(frame, "75%"));
+
+    let m2 = update(m, "down");
+    assert_eq(m2.selected, 1);
+    let m3 = update(m2, "q");
+    assert(!m3.running);
+}
+
+fn main() {
+    let m = Model { selected: 0, tick: 0, running: true };
+    tui::enter_alt_screen();
+    tui::hide_cursor();
+    while m.running {
+        render_view(m) |> tui::render;
+        let key = tui::read_key_timeout(120);
+        m = update(m, key);
+    }
+    tui::show_cursor();
+    tui::leave_alt_screen();
+}

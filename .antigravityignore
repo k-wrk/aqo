@@ -1,0 +1,20 @@
+# Build artifacts & caches
+target/
+build/
+dist/
+site/
+.cache/
+*.o
+*.a
+*.so
+*.dylib
+*.exe
+*.out
+
+# OS & Editor metadata
+.DS_Store
+.git/
+.idea/
+.vscode/
+*.swp
+*.swo

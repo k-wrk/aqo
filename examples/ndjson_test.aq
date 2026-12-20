@@ -1,0 +1,52 @@
+// examples/ndjson_test.aq — Exercises:
+// aqo test blocks, string interpolation ${...}, std/json, and streaming fs::each_line
+import std/fs;
+import std/json;
+import std/path;
+
+test "string interpolation" {
+    let region = "sul";
+    let total = 450;
+    let msg = "Region: ${region} = ${total}";
+    assert_eq(msg, "Region: sul = 450");
+}
+
+test "std/json extraction and stringify" {
+    let raw = "{\"region\":\"sul\",\"amount\":300,\"active\":true}";
+    assert(json::is_valid(raw));
+
+    let region = match json::get_string(raw, "region") {
+        Some(v) => v,
+        None => "",
+    };
+    let amount = match json::get_int(raw, "amount") {
+        Some(v) => v,
+        None => 0,
+    };
+    let active = match json::get_bool(raw, "active") {
+        Some(v) => v,
+        None => false,
+    };
+
+    assert_eq(region, "sul");
+    assert_eq(amount, 300);
+    assert(active);
+    assert_eq(json::stringify_string("a\"b"), "\"a\\\"b\"");
+}
+
+test "streaming fs::each_line on NDJSON" {
+    let tmp = path::join("/tmp", "aqo_ndjson_stream.jsonl");
+    let data = "{\"amount\":100}\n{\"amount\":250}\n{\"amount\":50}\n";
+    let _ = fs::write_string(tmp, data);
+
+    let sum = 0;
+    let _ = fs::each_line(tmp, |line| {
+        match json::get_int(line, "amount") {
+            Some(v) => { sum = sum + v; },
+            None => {},
+        }
+    });
+    let _ = fs::remove(tmp);
+
+    assert_eq(sum, 400);
+}

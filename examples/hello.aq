@@ -1,0 +1,9 @@
+// examples/hello.aq — Minimal Aqo program with pipe operator
+
+fn greet(name: string) -> string {
+    return "Hello from " + name + "!";
+}
+
+fn main() {
+    "Aqo" |> greet |> println;
+}

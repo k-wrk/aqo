@@ -1,0 +1,10 @@
+// examples/helpers.aq — Local module imported by advanced_etl.aq
+
+struct Order {
+    region: string,
+    amount: int,
+}
+
+fn apply_bonus(o: Order, bonus: int) -> Order {
+    return Order { amount: o.amount + bonus, ..o };
+}

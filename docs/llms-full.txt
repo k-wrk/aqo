@@ -1,0 +1,99 @@
+# Aqo (.aq) — Complete Reference for LLMs
+
+Aqo is a minimalist, explicit programming language with a lean functional core, designed for ETL, batch data processing, and fast native single-binary CLIs.
+- No classes, inheritance, or virtual methods.
+- No Garbage Collector (RC + Copy-on-Write on `string`, `Slice[T]`, `Map[string, V]`).
+- No complex lifetime annotations.
+- Explicit function signatures (`fn`) and explicit `return` statements; local type inference only in `let`.
+
+## 1. CLI Commands
+
+- `aqo run <file.aq>` — Compile and execute immediately
+- `aqo build <file.aq> [-o out]` — Build native binary
+- `aqo check <file.aq>` — Type-check without building
+- `aqo emit-c <file.aq>` — Emit generated C99 to stdout
+- `aqo test <file.aq>` — Compile and run `test` blocks
+- `aqo fmt <file.aq>` — Format source file in-place
+- `aqo lsp` — Start JSON-RPC Language Server over stdio
+
+## 2. Types & Syntax
+
+- Primitives: `int` (i64), `float` (f64), `bool`, `string`, `unit` / `void`.
+- No implicit numeric coercion (`int` + `float` is a compile error) and no truthiness (`if` requires `bool`).
+- Local bindings: `let x = 10;` or `let xs: Slice[int] = [];` (annotation required for empty `[]`, `None`, `map::new()`, `Ok`/`Err` locals).
+- Structs (immutable by default, functional update with `..base`):
+  ```aqo
+  struct Order { region: string, amount: int }
+  let updated = Order { amount: o.amount + 10, ..o };
+  ```
+- Tagged Unions & Exhaustive `match`:
+  ```aqo
+  union RowStatus { Valid(int), Skipped, Invalid { id: int, reason: string } }
+  match status {
+      RowStatus::Valid(n) => int_to_string(n),
+      RowStatus::Skipped => "skipped",
+      RowStatus::Invalid { id, reason } => reason,
+  }
+  ```
+- `Option[T]` (`Some(v)`, `None`) and `Result[T, E]` (`Ok(v)`, `Err(e)`) are built-in.
+- Error propagation `?`: unwraps `Ok`/`Some` or early-returns `Err`/`None` from the enclosing function.
+- Pipe operator `|>`: `x |> f(a, b)` desugars to `f(x, a, b)`; `x |> f` desugars to `f(x)`.
+- Lambdas for `std/slice`: `|x| expr` and `|acc, x| expr`.
+- Imports: `import std/fs;` (stdlib) and `import ./helpers;` (local `.aq` file).
+
+## 3. Standard Library (`std`)
+
+- **Prelude:** `println(string)`, `print(string)`, `eprintln(string)`, `int_to_string(int) -> string`, `float_to_string(float) -> string`, `bool_to_string(bool) -> string`, `assert(bool)`, `assert_eq(T, T)`, `opt::unwrap_or`, `opt::is_some`, `res::unwrap_or`, `res::is_ok`
+- **String Interpolation:** `"Total: ${expr}"` (supports `int`, `float`, `bool`, `string`)
+- **`std/str`:** `len`, `concat`, `trim`, `split(s, sep) -> Slice[string]`, `join(parts, sep)`, `contains`, `starts_with`, `ends_with`, `replace(s, from, to)`, `to_lower`, `to_upper`, `slice(s, start, len)`, `pad_left(s, w, ch)`, `pad_right(s, w, ch)`, `parse_int(s) -> Result[int, string]`, `parse_float(s) -> Result[float, string]`
+- **`std/slice`:** `len`, `is_empty`, `push(s, el)`, `set(s, i, el)`, `get(s, i)`, `take(s, n)`, `skip(s, n)`, `reverse(s)`, `concat(a, b)`, `chunk(s, n)`, `filter(s, |x| bool)`, `map(s, |x| expr)`, `fold(s, init, |acc, x| expr)`, `flat_map(s, |x| Slice[U])`, `find(s, |x| bool) -> Option[T]`, `any`, `all`, `count`, `sum_by(s, |x| int)`, `unique_by(s, |x| string)`, `group_by(s, |x| string) -> Map[string, Slice[T]]`, `count_by(s, |x| string) -> Map[string, int]`
+- **`std/map`:** `new() -> Map[string, V]`, `set(m, k, v)`, `get(m, k) -> Option[V]`, `get_or(m, k, default) -> V`, `has(m, k) -> bool`, `remove(m, k)`, `len(m) -> int`, `keys(m) -> Slice[string]`, `values(m) -> Slice[V]`, `merge(a, b)`
+- **`std/fs`:** `read_to_string(path) -> Result[string, string]`, `write_string(path, content) -> Result[unit, string]`, `append_string(path, content) -> Result[unit, string]`, `exists(path) -> bool`, `remove(path) -> Result[unit, string]`, `read_lines(path) -> Result[Slice[string], string]`, `write_lines(path, lines) -> Result[unit, string]`, `each_line(path, |line| { ... }) -> Result[unit, string]`
+- **`std/io`:** `read_line() -> Option[string]`, `read_stdin() -> Result[string, string]`, `write_stdout(s)`, `write_stderr(s)`
+- **`std/env`:** `args() -> Slice[string]`, `var(name) -> Option[string]`, `cwd() -> Result[string, string]`, `exit(code: int)`
+- **`std/path`:** `join(a, b)`, `basename(p)`, `dirname(p)`, `extension(p)`
+- **`std/csv`:** `parse_line(line, sep) -> Slice[string]`, `format_row(cols, sep) -> string`
+- **`std/time`:** `now_unix_ms() -> int`, `elapsed_ms(start) -> int`
+- **`std/math`:** `abs(int)`, `abs_f(float)`, `min(a, b)`, `max(a, b)`, `clamp(x, lo, hi)`, `floor(float)`, `ceil(float)`, `round(float)`
+- **`std/process`:** `run(cmd: string) -> Result[string, string]`
+- **`std/json`:** `is_valid`, `get_string`, `get_int`, `get_float`, `get_bool`, `stringify_string`
+- **`std/tui`:** `bold`, `dim`, `italic`, `underline`, `fg`, `bg`, `fg_hex`, `bg_hex`, `badge`, `box_rounded`, `panel`, `hstack`, `vstack`, `table`, `list`, `progress_bar`, `spinner`, `markdown`, `confirm`, `input`, `select`, `render`, `read_key`, `read_key_timeout`, `term_width`, `term_height`, `enter_alt_screen`, `leave_alt_screen`, `hide_cursor`, `show_cursor`, `clear`
+- **C FFI:** `extern fn name(arg: Type) -> Ret;` + `aqo build file.aq -l <lib>`
+- **Native Tests:** `test "name" { assert(...); assert_eq(a, b); }` via `aqo test file.aq`
+
+## 4. Complete ETL Example
+
+```aqo
+import std/str;
+import std/slice;
+import std/map;
+
+struct Order {
+    region: string,
+    amount: int,
+}
+
+fn parse_order(line: string) -> Result[Order, string] {
+    let parts = str::split(line, ",");
+    let amt = str::parse_int(parts[1])?;
+    return Ok(Order { region: parts[0], amount: amt });
+}
+
+fn main() {
+    let raw = ["sul,100", "norte,50", "sul,200"];
+    let orders: Slice[Order] = [];
+    for line in raw {
+        match parse_order(line) {
+            Ok(o) => { orders = slice::push(orders, o); },
+            Err(_) => {},
+        }
+    }
+
+    let total = orders
+        |> slice::filter(|o| o.amount > 0)
+        |> slice::map(|o| Order { amount: o.amount + 10, ..o })
+        |> slice::fold(0, |acc, o| acc + o.amount);
+
+    println("Total: " + int_to_string(total));
+}
+```

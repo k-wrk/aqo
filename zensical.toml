@@ -1,0 +1,74 @@
+[project]
+site_name = "Aqo"
+site_description = "Minimalist, explicit, functional-core language for ETL and fast native CLIs."
+docs_dir = "docs"
+site_dir = "site"
+extra_css = ["stylesheets/extra.css"]
+
+# Divisão inspirada em https://elixir.hexdocs.pm/
+nav = [
+    { "Início" = "index.md" },
+    { "Primeiros Passos" = [
+        { "Tipos Básicos" = "guide/basic-types.md" },
+        { "Operadores e Pipe" = "guide/basic-operators.md" },
+        { "Pattern Matching e Unions" = "guide/pattern-matching.md" },
+        { "Controle de Fluxo" = "guide/control-flow.md" },
+        { "Funções" = "guide/functions.md" },
+        { "Structs, Slices e Maps" = "guide/structs-and-slices.md" },
+        { "Módulos e Ferramentas" = "guide/modules-and-tooling.md" },
+        { "FFI com C" = "guide/ffi.md" },
+    ] },
+    { "Biblioteca Padrão" = [
+        { "Prelude" = "stdlib/prelude.md" },
+        { "std/str" = "stdlib/str.md" },
+        { "std/slice" = "stdlib/slice.md" },
+        { "std/map" = "stdlib/map.md" },
+        { "std/fs" = "stdlib/fs.md" },
+        { "std/io" = "stdlib/io.md" },
+        { "std/env" = "stdlib/env.md" },
+        { "std/path" = "stdlib/path.md" },
+        { "std/csv" = "stdlib/csv.md" },
+        { "std/json" = "stdlib/json.md" },
+        { "std/time" = "stdlib/time.md" },
+        { "std/math" = "stdlib/math.md" },
+        { "std/process" = "stdlib/process.md" },
+        { "std/tui" = "stdlib/tui.md" },
+    ] },
+    { "Exemplos Práticos" = [
+        { "Pipeline ETL na Prática" = "guide/etl-walkthrough.md" },
+        { "Agregação e GROUP BY" = "examples/grouping-and-aggregation.md" },
+        { "NDJSON em Streaming e Testes" = "examples/ndjson-streaming-tests.md" },
+        { "Lendo e Processando CSV" = "examples/reading-csv.md" },
+        { "Escrevendo Arquivos" = "examples/writing-files.md" },
+        { "Construindo uma CLI" = "examples/building-cli.md" },
+        { "Dashboard TUI Interativo" = "examples/tui-dashboard.md" },
+    ] },
+    { "Internals" = [
+        { "Arquitetura do Seed Compiler" = "internals/architecture.md" },
+    ] },
+    { "LLMs" = "llms-guide.md" },
+]
+
+[project.theme]
+language = "pt-BR"
+logo = "assets/logo-dark.png"
+favicon = "assets/logo-dark.png"
+
+features = [
+    "navigation.instant",
+    "navigation.tracking",
+    "navigation.top",
+    "navigation.footer",
+    "content.code.copy",
+    "search.suggest",
+    "search.highlight",
+]
+
+[project.theme.font]
+text = "Space Grotesk"
+code = "JetBrains Mono"
+
+[[project.theme.palette]]
+scheme = "slate"
+primary = "black"
+accent = "amber"

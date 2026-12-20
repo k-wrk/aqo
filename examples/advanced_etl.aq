@@ -1,0 +1,47 @@
+// examples/advanced_etl.aq — Exercises:
+// import ./helpers, struct ..base, ? operator, Map[string, int], lambdas + slice::filter/map/fold
+import ./helpers;
+import std/str;
+import std/slice;
+import std/map;
+
+fn parse_order(line: string) -> Result[Order, string] {
+    let parts = str::split(line, ",");
+    let amt = str::parse_int(parts[1])?;
+    return Ok(Order { region: parts[0], amount: amt });
+}
+
+fn main() {
+    let raw_lines = ["sul,100", "norte,50", "sul,200", "norte,bad", "sul,0"];
+
+    let orders: Slice[Order] = [];
+    for line in raw_lines {
+        match parse_order(line) {
+            Ok(o) => { orders = slice::push(orders, o); },
+            Err(_) => {},
+        }
+    }
+
+    // Lambdas + pipe: filter positive, apply +10 bonus via ..base, sum with fold
+    let total = orders
+        |> slice::filter(|o| o.amount > 0)
+        |> slice::map(|o| apply_bonus(o, 10))
+        |> slice::fold(0, |acc, o| acc + o.amount);
+
+    println("Total with bonus: " + int_to_string(total));
+
+    // Group by region using Map[string, int]
+    let by_region: Map[string, int] = map::new();
+    for o in orders {
+        let prev = match map::get(by_region, o.region) {
+            Some(v) => v,
+            None => 0,
+        };
+        by_region = map::set(by_region, o.region, prev + o.amount);
+    }
+
+    match map::get(by_region, "sul") {
+        Some(v) => println("Sul total: " + int_to_string(v)),
+        None => println("Sul total: 0"),
+    }
+}

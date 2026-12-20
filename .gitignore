@@ -1,0 +1,27 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+*.pdb
+
+# Generated C / native build artifacts
+*.o
+*.a
+*.so
+*.dylib
+*.exe
+*.out
+/build/
+/dist/
+/site/
+.cache/
+editors/zed/grammars/
+/hello
+/etl_basic
+
+# Editor & OS files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+*~

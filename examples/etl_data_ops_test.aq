@@ -1,0 +1,90 @@
+// examples/etl_data_ops_test.aq — End-to-end tests for ETL data manipulation primitives
+import std/str;
+import std/slice;
+import std/map;
+import std/fs;
+import std/path;
+
+struct Sale {
+    id: string,
+    region: string,
+    amount: int,
+}
+
+test "str slice and padding" {
+    assert_eq(str::slice("2026-12-20", 0, 4), "2026");
+    assert_eq(str::pad_left("42", 5, "0"), "00042");
+    assert_eq(str::pad_right("aqo", 5, "."), "aqo..");
+}
+
+test "opt and res unwrap_or" {
+    let parsed = str::parse_int("bad") |> res::unwrap_or(0);
+    assert_eq(parsed, 0);
+    assert(res::is_ok(str::parse_int("123")));
+
+    let m: Map[string, int] = map::new();
+    let v = map::get(m, "missing") |> opt::unwrap_or(99);
+    assert_eq(v, 99);
+    assert(!opt::is_some(map::get(m, "missing")));
+}
+
+test "slice find, any, all, count, sum_by, chunk, flat_map, unique_by" {
+    let sales = [
+        Sale { id: "1", region: "sul",   amount: 100 },
+        Sale { id: "2", region: "norte", amount: 50  },
+        Sale { id: "1", region: "sul",   amount: 100 },
+        Sale { id: "3", region: "sul",   amount: 200 },
+    ];
+
+    let deduped = sales |> slice::unique_by(|s| s.id);
+    assert_eq(slice::len(deduped), 3);
+    assert_eq(deduped |> slice::sum_by(|s| s.amount), 350);
+    assert_eq(deduped |> slice::count(|s| s.region == "sul"), 2);
+    assert(deduped |> slice::any(|s| s.amount >= 200));
+    assert(deduped |> slice::all(|s| s.amount > 0));
+
+    let found = deduped |> slice::find(|s| s.id == "2");
+    assert(opt::is_some(found));
+
+    let chunks = deduped |> slice::chunk(2);
+    assert_eq(slice::len(chunks), 2);
+    assert_eq(slice::len(chunks[0]), 2);
+    assert_eq(slice::len(chunks[1]), 1);
+
+    let expanded = ["a,b", "c"] |> slice::flat_map(|s| str::split(s, ","));
+    assert_eq(slice::len(expanded), 3);
+    assert_eq(expanded[2], "c");
+}
+
+test "slice group_by, count_by, and map get_or / values / merge" {
+    let sales = [
+        Sale { id: "1", region: "sul",   amount: 100 },
+        Sale { id: "2", region: "norte", amount: 50  },
+        Sale { id: "3", region: "sul",   amount: 200 },
+    ];
+
+    let counts = sales |> slice::count_by(|s| s.region);
+    assert_eq(map::get_or(counts, "sul", 0), 2);
+    assert_eq(map::get_or(counts, "oeste", 0), 0);
+
+    let grouped = sales |> slice::group_by(|s| s.region);
+    let sul_sales = map::get_or(grouped, "sul", []);
+    assert_eq(sul_sales |> slice::sum_by(|s| s.amount), 300);
+
+    let a: Map[string, int] = map::new();
+    a = map::set(a, "x", 10);
+    let b: Map[string, int] = map::new();
+    b = map::set(b, "y", 20);
+    let merged = map::merge(a, b);
+    assert_eq(slice::len(map::values(merged)), 2);
+    assert_eq(map::get_or(merged, "y", 0), 20);
+}
+
+test "fs write_lines and read_lines" {
+    let tmp = path::join("/tmp", "aqo_lines_test.txt");
+    let _ = fs::write_lines(tmp, ["linha 1", "linha 2", "linha 3"]);
+    let lines = fs::read_lines(tmp) |> res::unwrap_or([]);
+    let _ = fs::remove(tmp);
+    assert_eq(slice::len(lines), 3);
+    assert_eq(lines[1], "linha 2");
+}
