@@ -86,23 +86,36 @@ fn status_badge(status: string) -> string {
     };
 }
 
-fn render_pipelines_tab(m: Model) -> string {
+fn pad_to_height(text: string, target_lines: int) -> string {
+    let lines = str::split(text, "\n");
+    let count = slice::len(lines);
+    let out = text;
+    while count < target_lines {
+        out = out + "\n";
+        count = count + 1;
+    }
+    return out;
+}
+
+fn render_pipelines_tab(m: Model, left_w: int, right_w: int, inner_h: int) -> string {
     let labels = m.jobs |> slice::map(|j| "${j.name} (${j.progress}%)");
-    let left = tui::panel("Pipelines", tui::list(labels, m.selected), 32);
+    let left_body = pad_to_height(tui::list(labels, m.selected), inner_h);
+    let left = tui::panel("Pipelines", left_body, left_w);
 
     let job = m.jobs[m.selected];
-    let info = tui::bold(tui::fg_hex(job.name, "#F1F5F9")) + "\n"
+    let bar_w = math::clamp(right_w - 22, 16, 56);
+    let info = tui::bold(tui::fg_hex(job.name, "#F1F5F9")) + "\n\n"
         + "Status:  " + status_badge(job.status) + "\n"
         + "Format:  " + tui::fg(job.format, "cyan") + "\n"
         + "Records: " + tui::bold("${job.records}") + "\n\n"
-        + tui::progress_bar(job.progress, 100, 28) + "\n\n"
+        + tui::progress_bar(job.progress, 100, bar_w) + "\n\n"
         + tui::dim("Press 'r' to restart this job");
 
-    let right = tui::panel("Job Inspector", info, 46);
+    let right = tui::panel("Job Inspector", pad_to_height(info, inner_h), right_w);
     return tui::hstack(left, right, 2);
 }
 
-fn render_data_tab() -> string {
+fn render_data_tab(left_w: int, right_w: int, inner_h: int) -> string {
     let raw = [
         Sale { id: "1", region: "south",     amount: 1500 },
         Sale { id: "2", region: "north",     amount: 850  },
@@ -129,7 +142,7 @@ fn render_data_tab() -> string {
             ["north",     "${map::get_or(counts, \"north\", 0)}",     "$${north_sum}"],
         ]
     );
-    let left = tui::panel("Live GROUP BY Summary", tbl, 40);
+    let left = tui::panel("Live GROUP BY Summary", pad_to_height(tbl, inner_h), left_w);
 
     let kpi = tui::markdown(
         "# Batch KPIs\n"
@@ -138,11 +151,11 @@ fn render_data_tab() -> string {
         + "- Total revenue: $${grand_total}\n"
         + "> Powered by slice::group_by + COW"
     );
-    let right = tui::panel("Metrics", kpi, 38);
+    let right = tui::panel("Metrics", pad_to_height(kpi, inner_h), right_w);
     return tui::hstack(left, right, 2);
 }
 
-fn render_runbook_tab(m: Model) -> string {
+fn render_runbook_tab(m: Model, left_w: int, right_w: int, inner_h: int) -> string {
     let job = m.jobs[m.selected];
     let md = "# Runbook: ${job.name}\n"
         + "## Pipeline Stages\n"
@@ -150,25 +163,28 @@ fn render_runbook_tab(m: Model) -> string {
         + "- Validate with exhaustive match\n"
         + "- Aggregate with slice::group_by\n"
         + "> Press 'r' to re-run failed jobs";
-    let left = tui::panel("Runbook (Glamour)", tui::markdown(md), 40);
+    let left = tui::panel("Runbook (Glamour)", pad_to_height(tui::markdown(md), inner_h), left_w);
 
     let log_text = str::join(m.logs, "\n");
-    let right = tui::panel("Event Log", tui::dim(log_text), 40);
+    let right = tui::panel("Event Log", pad_to_height(tui::dim(log_text), inner_h), right_w);
     return tui::hstack(left, right, 2);
 }
 
 fn render_view(m: Model) -> string {
+    let w = tui::term_width();
+    let h = tui::term_height();
+    let left_w = math::max(28, (w - 2) * 38 / 100);
+    let right_w = math::max(36, w - left_w - 2);
+    let inner_h = math::max(8, h - 7);
+
     let header = render_header(m);
     let body = match m.tab {
-        0 => render_pipelines_tab(m),
-        1 => render_data_tab(),
-        _ => render_runbook_tab(m),
+        0 => render_pipelines_tab(m, left_w, right_w, inner_h),
+        1 => render_data_tab(left_w, right_w, inner_h),
+        _ => render_runbook_tab(m, left_w, right_w, inner_h),
     };
-    let content = tui::vstack(header, body, 1);
-    let content_lines = slice::len(str::split(content, "\n"));
-    let pad_lines = math::max(1, tui::term_height() - content_lines - 2);
     let footer = tui::dim("1/2/3 or ←/→ tabs  •  ↑/↓ select  •  r restart  •  space pause  •  q quit");
-    return tui::vstack(content, footer, pad_lines);
+    return tui::vstack(header, tui::vstack(body, footer, 0), 1);
 }
 
 fn advance_jobs(m: Model) -> Model {
