@@ -61,6 +61,10 @@ examples:
 tui:
     cargo run --quiet -- run examples/tui_dashboard.aq
 
+# Launch the multi-tab ETL Mission Control TUI
+mission:
+    cargo run --quiet -- run examples/etl_mission_control.aq
+
 # Build the aqo compiler in release mode
 release:
     cargo build --release

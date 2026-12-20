@@ -1,0 +1,269 @@
+// examples/etl_mission_control.aq — Complex Multi-Tab Real-Time ETL Mission Control TUI
+// Tabs: [1] Pipelines  [2] Data Summary (live GROUP BY)  [3] Runbook & Logs
+// Controls: 1/2/3 or ←/→ switch tabs | ↑/↓ select job | r restart | space pause | q quit
+import std/str;
+import std/slice;
+import std/map;
+import std/math;
+import std/tui;
+
+struct Job {
+    name: string,
+    format: string,
+    progress: int,
+    status: string,
+    records: int,
+}
+
+struct Sale {
+    id: string,
+    region: string,
+    amount: int,
+}
+
+struct Model {
+    tab: int,
+    selected: int,
+    tick: int,
+    paused: bool,
+    running: bool,
+    jobs: Slice[Job],
+    logs: Slice[string],
+}
+
+fn initial_model() -> Model {
+    let jobs = [
+        Job { name: "sales_2026.csv",     format: "CSV",    progress: 64,  status: "RUNNING", records: 12400 },
+        Job { name: "crm_events.jsonl",   format: "NDJSON", progress: 100, status: "DONE",    records: 48200 },
+        Job { name: "inventory_sync.csv", format: "CSV",    progress: 30,  status: "RUNNING", records: 5120  },
+        Job { name: "billing_audit.csv",  format: "CSV",    progress: 0,   status: "ERROR",   records: 0     },
+    ];
+    let logs = [
+        "[12:00:01] Booted Aqo ETL Mission Control",
+        "[12:00:02] crm_events.jsonl completed (48,200 rows)",
+        "[12:00:03] billing_audit.csv failed: missing column 'tax'",
+    ];
+    return Model {
+        tab: 0,
+        selected: 0,
+        tick: 0,
+        paused: false,
+        running: true,
+        jobs: jobs,
+        logs: logs,
+    };
+}
+
+fn tab_label(label: string, active: bool) -> string {
+    if active {
+        return tui::badge(label, "amber");
+    }
+    return tui::dim(" ${label} ");
+}
+
+fn render_header(m: Model) -> string {
+    let state_badge = match m.paused {
+        true => tui::badge("PAUSED", "gray"),
+        false => tui::badge("LIVE", "green"),
+    };
+    let spin = match m.paused {
+        true => tui::dim("⏸"),
+        false => tui::spinner(m.tick),
+    };
+    let top = tui::badge("AQO MISSION CONTROL", "amber") + "  " + spin + " " + state_badge;
+    let tabs = tab_label("1: Pipelines", m.tab == 0)
+        + "  " + tab_label("2: Data Summary", m.tab == 1)
+        + "  " + tab_label("3: Runbook & Logs", m.tab == 2);
+    return tui::vstack(top, tabs, 0);
+}
+
+fn status_badge(status: string) -> string {
+    return match status {
+        "RUNNING" => tui::badge("RUNNING", "amber"),
+        "DONE" => tui::badge("DONE", "green"),
+        "ERROR" => tui::badge("ERROR", "red"),
+        _ => tui::badge(status, "gray"),
+    };
+}
+
+fn render_pipelines_tab(m: Model) -> string {
+    let labels = m.jobs |> slice::map(|j| "${j.name} (${j.progress}%)");
+    let left = tui::panel("Pipelines", tui::list(labels, m.selected), 32);
+
+    let job = m.jobs[m.selected];
+    let info = tui::bold(tui::fg_hex(job.name, "#F1F5F9")) + "\n"
+        + "Status:  " + status_badge(job.status) + "\n"
+        + "Format:  " + tui::fg(job.format, "cyan") + "\n"
+        + "Records: " + tui::bold("${job.records}") + "\n\n"
+        + tui::progress_bar(job.progress, 100, 28) + "\n\n"
+        + tui::dim("Press 'r' to restart this job");
+
+    let right = tui::panel("Job Inspector", info, 46);
+    return tui::hstack(left, right, 2);
+}
+
+fn render_data_tab() -> string {
+    let raw = [
+        Sale { id: "1", region: "south",     amount: 1500 },
+        Sale { id: "2", region: "north",     amount: 850  },
+        Sale { id: "1", region: "south",     amount: 1500 },
+        Sale { id: "3", region: "south",     amount: 2100 },
+        Sale { id: "4", region: "southeast", amount: 4200 },
+        Sale { id: "5", region: "north",     amount: 950  },
+    ];
+
+    let unique = raw |> slice::unique_by(|s| s.id);
+    let counts = unique |> slice::count_by(|s| s.region);
+    let grouped = unique |> slice::group_by(|s| s.region);
+
+    let south_sum = map::get_or(grouped, "south", []) |> slice::sum_by(|s| s.amount);
+    let north_sum = map::get_or(grouped, "north", []) |> slice::sum_by(|s| s.amount);
+    let se_sum = map::get_or(grouped, "southeast", []) |> slice::sum_by(|s| s.amount);
+    let grand_total = unique |> slice::sum_by(|s| s.amount);
+
+    let tbl = tui::table(
+        ["Region", "Orders", "Revenue"],
+        [
+            ["south",     "${map::get_or(counts, \"south\", 0)}",     "$${south_sum}"],
+            ["southeast", "${map::get_or(counts, \"southeast\", 0)}", "$${se_sum}"],
+            ["north",     "${map::get_or(counts, \"north\", 0)}",     "$${north_sum}"],
+        ]
+    );
+    let left = tui::panel("Live GROUP BY Summary", tbl, 40);
+
+    let kpi = tui::markdown(
+        "# Batch KPIs\n"
+        + "- Raw rows: ${slice::len(raw)}\n"
+        + "- Deduplicated: ${slice::len(unique)}\n"
+        + "- Total revenue: $${grand_total}\n"
+        + "> Powered by slice::group_by + COW"
+    );
+    let right = tui::panel("Metrics", kpi, 38);
+    return tui::hstack(left, right, 2);
+}
+
+fn render_runbook_tab(m: Model) -> string {
+    let job = m.jobs[m.selected];
+    let md = "# Runbook: ${job.name}\n"
+        + "## Pipeline Stages\n"
+        + "- Extract via fs::each_line (O(1) RAM)\n"
+        + "- Validate with exhaustive match\n"
+        + "- Aggregate with slice::group_by\n"
+        + "> Press 'r' to re-run failed jobs";
+    let left = tui::panel("Runbook (Glamour)", tui::markdown(md), 40);
+
+    let log_text = str::join(m.logs, "\n");
+    let right = tui::panel("Event Log", tui::dim(log_text), 40);
+    return tui::hstack(left, right, 2);
+}
+
+fn render_view(m: Model) -> string {
+    let header = render_header(m);
+    let body = match m.tab {
+        0 => render_pipelines_tab(m),
+        1 => render_data_tab(),
+        _ => render_runbook_tab(m),
+    };
+    let content = tui::vstack(header, body, 1);
+    let content_lines = slice::len(str::split(content, "\n"));
+    let pad_lines = math::max(1, tui::term_height() - content_lines - 2);
+    let footer = tui::dim("1/2/3 or ←/→ tabs  •  ↑/↓ select  •  r restart  •  space pause  •  q quit");
+    return tui::vstack(content, footer, pad_lines);
+}
+
+fn advance_jobs(m: Model) -> Model {
+    if m.paused {
+        return m;
+    }
+    let updated: Slice[Job] = [];
+    let logs = m.logs;
+    for j in m.jobs {
+        if j.status == "RUNNING" {
+            let next_p = math::min(100, j.progress + 2);
+            let next_status = match next_p >= 100 {
+                true => "DONE",
+                false => "RUNNING",
+            };
+            if next_p >= 100 && j.progress < 100 {
+                logs = slice::push(logs, "[tick ${m.tick}] ${j.name} finished!");
+            }
+            updated = slice::push(updated, Job {
+                progress: next_p,
+                status: next_status,
+                records: j.records + 120,
+                ..j
+            });
+        } else {
+            updated = slice::push(updated, j);
+        }
+    }
+    return Model { tick: m.tick + 1, jobs: updated, logs: logs, ..m };
+}
+
+fn restart_selected(m: Model) -> Model {
+    let j = m.jobs[m.selected];
+    let restarted = Job { progress: 0, status: "RUNNING", records: 0, ..j };
+    let new_jobs = slice::set(m.jobs, m.selected, restarted);
+    let new_logs = slice::push(m.logs, "[action] Restarted ${j.name}");
+    return Model { jobs: new_jobs, logs: new_logs, ..m };
+}
+
+fn update(m: Model, key: string) -> Model {
+    return match key {
+        "q" => Model { running: false, ..m },
+        "esc" => Model { running: false, ..m },
+        "1" => Model { tab: 0, ..m },
+        "2" => Model { tab: 1, ..m },
+        "3" => Model { tab: 2, ..m },
+        "right" => Model { tab: math::min(2, m.tab + 1), ..m },
+        "left" => Model { tab: math::max(0, m.tab - 1), ..m },
+        "down" => Model { selected: math::min(slice::len(m.jobs) - 1, m.selected + 1), ..m },
+        "up" => Model { selected: math::max(0, m.selected - 1), ..m },
+        " " => Model { paused: !m.paused, ..m },
+        "r" => restart_selected(m),
+        "tick" => advance_jobs(m),
+        _ => m,
+    };
+}
+
+test "mission control tabs, restart, pause, and live tick" {
+    let m = initial_model();
+    let v0 = render_view(m);
+    assert(str::contains(v0, "Job Inspector"));
+
+    let m_tab1 = update(m, "2");
+    assert_eq(m_tab1.tab, 1);
+    let v1 = render_view(m_tab1);
+    assert(str::contains(v1, "Live GROUP BY Summary"));
+    assert(str::contains(v1, "$3600"));
+
+    let m_tab2 = update(m_tab1, "right");
+    assert_eq(m_tab2.tab, 2);
+    let v2 = render_view(m_tab2);
+    assert(str::contains(v2, "Runbook (Glamour)"));
+
+    let m_ticked = update(m, "tick");
+    assert_eq(m_ticked.jobs[0].progress, 66);
+
+    let m_paused = update(m_ticked, " ");
+    assert(m_paused.paused);
+    let m_still = update(m_paused, "tick");
+    assert_eq(m_still.jobs[0].progress, 66);
+
+    let m_restarted = update(m_ticked, "r");
+    assert_eq(m_restarted.jobs[0].progress, 0);
+    assert_eq(m_restarted.jobs[0].status, "RUNNING");
+}
+
+fn main() {
+    let m = initial_model();
+    tui::enter_alt_screen();
+    tui::hide_cursor();
+    while m.running {
+        render_view(m) |> tui::render;
+        let key = tui::read_key_timeout(150);
+        m = update(m, key);
+    }
+    tui::show_cursor();
+    tui::leave_alt_screen();
+}
