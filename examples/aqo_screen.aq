@@ -147,7 +147,8 @@ fn typing_dots(tick: int) -> string {
 fn render_chat_col(tick: int, col_w: int, inner_h: int) -> string {
     let phase = (tick / 10) % 6;
     let bw = math::clamp(col_w - 10, 22, 48);
-    let out = tui::dim("#aqo-core  •  thread (4)") + "\n\n";
+    let inner_w = math::max(20, col_w - 4);
+    let out = tui::dim("#aqo-core  •  2 online") + "\n\n";
 
     if phase >= 0 {
         out = out + left_bubble("Ana", "Did the CSV job finish?", "12:01", bw) + "\n";
@@ -169,7 +170,23 @@ fn render_chat_col(tick: int, col_w: int, inner_h: int) -> string {
         out = out + tui::fg_hex("✓ ", "#34D399") + tui::dim("Thread resolved • deployed");
     }
 
-    return tui::panel("2. Chat Thread", pad_to_height(out, inner_h), col_w);
+    // Pinned bottom chat input box with animated draft typing
+    let draft_full = "shipping v0.1.0 to prod!";
+    let draft_len = math::min(str::len(draft_full), (tick % 32));
+    let draft = str::slice(draft_full, 0, draft_len);
+    let cur = match ((tick / 4) % 2) == 0 { true => "_", false => " " };
+    let box_inner = math::max(14, inner_w - 4);
+    let prompt_text = str::pad_right("> " + draft + cur, box_inner, " ");
+    let hline = repeat_str("─", box_inner + 2);
+    let input_box = tui::fg_hex("╭" + hline + "╮", "#64748B") + "\n"
+        + tui::fg_hex("│ ", "#64748B") + tui::fg_hex(prompt_text, "#F8FAFC") + tui::fg_hex(" │", "#64748B") + "\n"
+        + tui::fg_hex("╰" + hline + "╯", "#64748B");
+
+    let msg_lines = slice::len(str::split(out, "\n"));
+    let gap = math::max(1, inner_h - msg_lines - 3);
+    let full = out + repeat_str("\n", gap) + input_box;
+
+    return tui::panel("2. Chat Thread", pad_to_height(full, inner_h), col_w);
 }
 
 // =========================================================================
