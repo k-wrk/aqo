@@ -32,9 +32,14 @@ build file out="":
         cargo run --quiet -- build {{file}}
     fi
 
-# Format an Aqo source file in-place
-fmt file:
-    cargo run --quiet -- fmt {{file}}
+# Format a single .aq file, or all .aq files in the project if omitted
+fmt file="":
+    #!/usr/bin/env sh
+    if [ -n "{{file}}" ]; then
+        cargo run --quiet -- fmt "{{file}}"
+    else
+        find . -name '*.aq' -not -path './target/*' -exec cargo run --quiet -- fmt {} \;
+    fi
 
 # Start the Aqo Language Server (LSP over stdio)
 lsp:
