@@ -50,9 +50,22 @@
 .aqo-hero__logo {
   width: 128px;
   height: 128px;
-  margin: 0 auto 1.25rem;
+  margin: 0 auto 1rem;
   display: block;
   filter: drop-shadow(0 8px 24px rgba(217, 155, 67, 0.18));
+}
+
+.aqo-version-pill {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #d99b43;
+  background: rgba(217, 155, 67, 0.12);
+  border: 1px solid rgba(217, 155, 67, 0.35);
+  border-radius: 999px;
+  padding: 0.2rem 0.75rem;
+  margin-bottom: 0.85rem;
 }
 
 .aqo-hero__title {

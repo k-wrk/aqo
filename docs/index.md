@@ -5,6 +5,7 @@ hide:
 
 <div class="aqo-hero">
   <img src="assets/logo-dark.png" alt="Aqo Logo" class="aqo-hero__logo" />
+  <div class="aqo-version-pill">v0.1.0 · Alpha — Em desenvolvimento ativo</div>
   <h1 class="aqo-hero__title">Aqo</h1>
   <p class="aqo-hero__subtitle">
     Uma linguagem minimalista e explícita com núcleo funcional para
