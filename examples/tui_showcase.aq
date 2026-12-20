@@ -151,6 +151,24 @@ fn build_in_memory_markdown(m: ShowcaseModel) -> string {
         + "> Generated in memory and rendered with Glow-style tui::markdown";
 }
 
+fn animated_aqo_logo(tick: int) -> string {
+    let phase = (tick / 3) % 4;
+    let gem_color = match phase {
+        0 => "#B4732A",
+        1 => "#D99B43",
+        2 => "#F5C26B",
+        _ => "#D99B43",
+    };
+    let gem = tui::bold(tui::fg_hex("◈", gem_color));
+    let c = "#F1F5F9";
+    return tui::fg_hex("        ╭───╮", c) + "\n"
+        + tui::fg_hex("      ╭─┘   └─╮", c) + "\n"
+        + tui::fg_hex("    ╭─┘   ", c) + gem + tui::fg_hex("   └─╮", c) + "\n"
+        + tui::fg_hex("    ╰─╮       ╭─╯", c) + "\n"
+        + tui::fg_hex("      ╰─╮   ╭─╯", c) + "\n"
+        + tui::fg_hex("        ╰───╯", c) + "  " + tui::bold(tui::fg_hex("Aqo", gem_color));
+}
+
 fn render_vhs_terminal(m: ShowcaseModel, right_w: int, inner_h: int) -> string {
     let dots = tui::fg_hex("● ", "#FF5F56") + tui::fg_hex("● ", "#FFBD2E") + tui::fg_hex("● ", "#27C93F");
     let title = dots + tui::dim(" vhs — aqo terminal recording");
@@ -158,7 +176,7 @@ fn render_vhs_terminal(m: ShowcaseModel, right_w: int, inner_h: int) -> string {
     let full_cmd = "aqo run ${m.job_name}.aq --region ${region_name(m.region_idx)}";
     let typed_len = math::min(str::len(full_cmd), m.vhs_step * 2);
     let typed = str::slice(full_cmd, 0, typed_len);
-    let cursor = match (m.tick % 2) == 0 {
+    let cursor = match ((m.tick / 5) % 2) == 0 {
         true => tui::fg_hex("█", "#D99B43"),
         false => " ",
     };
@@ -186,7 +204,7 @@ fn render_vhs_terminal(m: ShowcaseModel, right_w: int, inner_h: int) -> string {
             + tui::fg_hex("✓ ", "#34D399") + "Region=${region_name(m.region_idx)} • Revenue=$3,600";
     }
     if step_after >= 15 {
-        out = out + "\n\n" + tui::fg_hex("$ ", "#34D399") + cursor;
+        out = out + "\n\n" + animated_aqo_logo(m.tick) + "\n\n" + tui::fg_hex("$ ", "#34D399") + cursor;
     }
 
     let term_content = title + "\n" + tui::dim("────────────────────────────────────────") + "\n\n" + out;
