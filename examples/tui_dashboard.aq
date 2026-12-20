@@ -13,20 +13,20 @@ struct Model {
 
 fn render_view(m: Model) -> string {
     let header = tui::badge("AQO ETL", "amber") + "  " + tui::spinner(m.tick) + " "
-        + tui::fg_hex("Monitor de Pipelines em Tempo Real", "#F1F5F9");
+        + tui::fg_hex("Real-Time Pipeline Monitor", "#F1F5F9");
 
     let pipelines = [
-        "vendas_2026.csv",
-        "clientes_crm.jsonl",
-        "estoque_diario.csv",
+        "sales_2026.csv",
+        "crm_customers.jsonl",
+        "daily_inventory.csv",
     ];
 
     let left_panel = tui::panel("Pipelines", tui::list(pipelines, m.selected), 28);
 
     let detail_md = match m.selected {
-        0 => "# Vendas 2026\n- Status: OK\n- Registros: 12.400\n> Pipeline concluído em 18ms",
-        1 => "# Clientes CRM\n- Status: Rodando\n- Formato: NDJSON streaming\n> Memória constante O(1)",
-        _ => "# Estoque Diário\n- Status: Aguardando\n- Destino: relatorio.csv\n> Próxima execução: 00:00",
+        0 => "# Sales 2026\n- Status: OK\n- Records: 12,400\n> Completed in 18ms",
+        1 => "# CRM Customers\n- Status: Running\n- Format: NDJSON streaming\n> Constant O(1) memory",
+        _ => "# Daily Inventory\n- Status: Queued\n- Output: report.csv\n> Next run: 00:00",
     };
 
     let detail_body = tui::vstack(
@@ -34,14 +34,14 @@ fn render_view(m: Model) -> string {
         tui::progress_bar(75, 100, 26),
         1
     );
-    let right_panel = tui::panel("Detalhes", detail_body, 44);
+    let right_panel = tui::panel("Details", detail_body, 44);
 
     let body = tui::hstack(left_panel, right_panel, 2);
     let content = tui::vstack(header, body, 1);
     let content_lines = slice::len(str::split(content, "\n"));
     let h = tui::term_height();
     let pad_lines = math::max(1, h - content_lines - 2);
-    let footer = tui::dim("↑/↓ navegar  •  q sair");
+    let footer = tui::dim("↑/↓ navigate  •  q quit");
 
     return tui::vstack(content, footer, pad_lines);
 }
@@ -61,8 +61,8 @@ test "dashboard layout, panels, truecolor, and glamour markdown" {
     let m = Model { selected: 0, tick: 3, running: true };
     let frame = render_view(m);
     assert(str::contains(frame, "Pipelines"));
-    assert(str::contains(frame, "Detalhes"));
-    assert(str::contains(frame, "Vendas 2026"));
+    assert(str::contains(frame, "Details"));
+    assert(str::contains(frame, "Sales 2026"));
     assert(str::contains(frame, "75%"));
 
     let m2 = update(m, "down");

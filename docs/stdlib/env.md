@@ -1,33 +1,14 @@
 # `std/env`
 
-Argumentos de linha de comando, variáveis de ambiente, diretório atual e saída do processo.
+CLI arguments, environment variables, working directory, and process exit.
 
 ```rust
 import std/env;
 ```
 
-## Funções
-
-| Função | Assinatura | Descrição |
+| Function | Signature | Description |
 | --- | --- | --- |
-| `env::args` | `() -> Slice[string]` | Argumentos passados ao programa (`argv`) |
-| `env::var` | `(string) -> Option[string]` | Lê variável de ambiente |
-| `env::cwd` | `() -> Result[string, string]` | Diretório de trabalho atual |
-| `env::exit` | `(int) -> unit` | Encerra o processo com o código informado |
-
-## Exemplo
-
-```rust
-import std/env;
-import std/slice;
-
-fn main() {
-    let args = env::args();
-    println("argc: " + int_to_string(slice::len(args)));
-
-    match env::var("HOME") {
-        Some(h) => println("HOME=" + h),
-        None => println("HOME não definido"),
-    }
-}
-```
+| `env::args` | `() -> Slice[string]` | Command-line arguments (`argv`) |
+| `env::var` | `(string) -> Option[string]` | Read environment variable |
+| `env::cwd` | `() -> Result[string, string]` | Current working directory |
+| `env::exit` | `(int) -> unit` | Exit process with status code |

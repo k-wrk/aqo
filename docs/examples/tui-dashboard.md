@@ -1,6 +1,6 @@
-# Dashboard TUI Interativo
+# Interactive TUI Dashboard
 
-Combinando `struct` + `..base` + `match` + `std/tui`, construímos um dashboard ETL multi-painel interativo no estilo **Bubble Tea + Ratatui + Glamour** com rodapé fixado na base do terminal.
+Build a flicker-free, multi-panel interactive ETL dashboard in the style of **Bubble Tea + Ratatui + Glamour** with `std/tui`:
 
 ```rust
 import std/str;
@@ -16,23 +16,23 @@ struct Model {
 
 fn render_view(m: Model) -> string {
     let header = tui::badge("AQO ETL", "amber") + "  " + tui::spinner(m.tick) + " "
-        + tui::fg_hex("Monitor de Pipelines em Tempo Real", "#F1F5F9");
+        + tui::fg_hex("Real-Time Pipeline Monitor", "#F1F5F9");
 
-    let pipelines = ["vendas_2026.csv", "clientes_crm.jsonl", "estoque_diario.csv"];
+    let pipelines = ["sales_2026.csv", "crm_customers.jsonl", "daily_inventory.csv"];
     let left_panel = tui::panel("Pipelines", tui::list(pipelines, m.selected), 28);
 
     let detail_md = match m.selected {
-        0 => "# Vendas 2026\n- Status: OK\n- Registros: 12.400\n> Concluído em 18ms",
-        1 => "# Clientes CRM\n- Status: Rodando\n- Formato: NDJSON streaming\n> Memória O(1)",
-        _ => "# Estoque Diário\n- Status: Aguardando\n- Destino: relatorio.csv",
+        0 => "# Sales 2026\n- Status: OK\n- Records: 12,400\n> Completed in 18ms",
+        1 => "# CRM Customers\n- Status: Running\n- Format: NDJSON streaming\n> O(1) memory",
+        _ => "# Daily Inventory\n- Status: Queued\n- Output: report.csv",
     };
 
     let detail_body = tui::vstack(tui::markdown(detail_md), tui::progress_bar(75, 100, 26), 1);
-    let right_panel = tui::panel("Detalhes", detail_body, 44);
+    let right_panel = tui::panel("Details", detail_body, 44);
 
     let content = tui::vstack(header, tui::hstack(left_panel, right_panel, 2), 1);
     let pad_lines = math::max(1, tui::term_height() - slice::len(str::split(content, "\n")) - 2);
-    let footer = tui::dim("↑/↓ navegar  •  q sair");
+    let footer = tui::dim("↑/↓ navigate  •  q quit");
 
     return tui::vstack(content, footer, pad_lines);
 }
@@ -60,8 +60,8 @@ fn main() {
 }
 ```
 
-Execute diretamente no terminal:
+Run it in your terminal:
 
 ```bash
-just run examples/tui_dashboard.aq
+just tui
 ```

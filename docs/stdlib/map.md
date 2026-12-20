@@ -1,39 +1,20 @@
 # `std/map`
 
-Dicionário tipado `Map[string, V]` com semântica Copy-on-Write — ideal para `GROUP BY`, contagens e *lookups* em memória.
+Copy-on-Write dictionary `Map[string, V]` for aggregations and lookups.
 
 ```rust
 import std/map;
 ```
 
-## Funções
-
-| Função | Assinatura | Descrição |
+| Function | Signature | Description |
 | --- | --- | --- |
-| `map::new` | `() -> Map[string, V]` | Cria um mapa vazio (requer anotação de tipo) |
-| `map::set` | `(Map[string, V], string, V) -> Map[string, V]` | Insere ou atualiza chave (COW) |
-| `map::get` | `(Map[string, V], string) -> Option[V]` | Busca valor pela chave |
-| `map::get_or` | `(Map[string, V], string, V) -> V` | Busca valor ou retorna `default` |
-| `map::has` | `(Map[string, V], string) -> bool` | Verifica se a chave existe |
-| `map::remove` | `(Map[string, V], string) -> Map[string, V]` | Remove chave (COW) |
-| `map::len` | `(Map[string, V]) -> int` | Quantidade de entradas |
-| `map::keys` | `(Map[string, V]) -> Slice[string]` | Lista todas as chaves |
-| `map::values` | `(Map[string, V]) -> Slice[V]` | Lista todos os valores |
-| `map::merge` | `(Map[string, V], Map[string, V]) -> Map[string, V]` | Combina dois mapas |
-
-## Exemplo
-
-```rust
-import std/map;
-
-fn main() {
-    let totals: Map[string, int] = map::new();
-    totals = map::set(totals, "sul", 300);
-    totals = map::set(totals, "norte", 150);
-
-    match map::get(totals, "sul") {
-        Some(v) => println("Sul: " + int_to_string(v)),
-        None => println("Sem dados"),
-    }
-}
-```
+| `map::new` | `() -> Map[string, V]` | Create empty map (annotate type) |
+| `map::set` | `(Map[string, V], string, V) -> Map[string, V]` | Insert or update key (COW) |
+| `map::get` | `(Map[string, V], string) -> Option[V]` | Look up key |
+| `map::get_or` | `(Map[string, V], string, V) -> V` | Look up key or return default |
+| `map::has` | `(Map[string, V], string) -> bool` | Check key existence |
+| `map::remove` | `(Map[string, V], string) -> Map[string, V]` | Remove key (COW) |
+| `map::len` | `(Map[string, V]) -> int` | Number of entries |
+| `map::keys` | `(Map[string, V]) -> Slice[string]` | All keys |
+| `map::values` | `(Map[string, V]) -> Slice[V]` | All values |
+| `map::merge` | `(Map[string, V], Map[string, V]) -> Map[string, V]` | Merge two maps |

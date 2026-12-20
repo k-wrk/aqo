@@ -5,20 +5,20 @@ docs_dir = "docs"
 site_dir = "site"
 extra_css = ["stylesheets/extra.css"]
 
-# Divisão inspirada em https://elixir.hexdocs.pm/
+# Structure inspired by https://elixir.hexdocs.pm/
 nav = [
-    { "Início" = "index.md" },
-    { "Primeiros Passos" = [
-        { "Tipos Básicos" = "guide/basic-types.md" },
-        { "Operadores e Pipe" = "guide/basic-operators.md" },
-        { "Pattern Matching e Unions" = "guide/pattern-matching.md" },
-        { "Controle de Fluxo" = "guide/control-flow.md" },
-        { "Funções" = "guide/functions.md" },
-        { "Structs, Slices e Maps" = "guide/structs-and-slices.md" },
-        { "Módulos e Ferramentas" = "guide/modules-and-tooling.md" },
-        { "FFI com C" = "guide/ffi.md" },
+    { "Home" = "index.md" },
+    { "Getting Started" = [
+        { "Basic Types" = "guide/basic-types.md" },
+        { "Operators & Pipe" = "guide/basic-operators.md" },
+        { "Pattern Matching & Unions" = "guide/pattern-matching.md" },
+        { "Control Flow" = "guide/control-flow.md" },
+        { "Functions" = "guide/functions.md" },
+        { "Structs, Slices & Maps" = "guide/structs-and-slices.md" },
+        { "Modules & Tooling" = "guide/modules-and-tooling.md" },
+        { "C FFI" = "guide/ffi.md" },
     ] },
-    { "Biblioteca Padrão" = [
+    { "Standard Library" = [
         { "Prelude" = "stdlib/prelude.md" },
         { "std/str" = "stdlib/str.md" },
         { "std/slice" = "stdlib/slice.md" },
@@ -34,23 +34,23 @@ nav = [
         { "std/process" = "stdlib/process.md" },
         { "std/tui" = "stdlib/tui.md" },
     ] },
-    { "Exemplos Práticos" = [
-        { "Pipeline ETL na Prática" = "guide/etl-walkthrough.md" },
-        { "Agregação e GROUP BY" = "examples/grouping-and-aggregation.md" },
-        { "NDJSON em Streaming e Testes" = "examples/ndjson-streaming-tests.md" },
-        { "Lendo e Processando CSV" = "examples/reading-csv.md" },
-        { "Escrevendo Arquivos" = "examples/writing-files.md" },
-        { "Construindo uma CLI" = "examples/building-cli.md" },
-        { "Dashboard TUI Interativo" = "examples/tui-dashboard.md" },
+    { "Examples" = [
+        { "ETL Pipeline Walkthrough" = "guide/etl-walkthrough.md" },
+        { "Grouping & Aggregation" = "examples/grouping-and-aggregation.md" },
+        { "NDJSON Streaming & Tests" = "examples/ndjson-streaming-tests.md" },
+        { "Reading CSV" = "examples/reading-csv.md" },
+        { "Writing Files" = "examples/writing-files.md" },
+        { "Building a CLI" = "examples/building-cli.md" },
+        { "Interactive TUI Dashboard" = "examples/tui-dashboard.md" },
     ] },
     { "Internals" = [
-        { "Arquitetura do Seed Compiler" = "internals/architecture.md" },
+        { "Seed Compiler Architecture" = "internals/architecture.md" },
     ] },
     { "LLMs" = "llms-guide.md" },
 ]
 
 [project.theme]
-language = "pt-BR"
+language = "en"
 logo = "assets/logo-dark.png"
 favicon = "assets/logo-dark.png"
 

@@ -19,18 +19,18 @@ test "std/tui components" {
     assert(str::contains(bar, "75%"));
 
     let tbl = tui::table(
-        ["Região", "Pedidos", "Receita"],
+        ["Region", "Orders", "Revenue"],
         [
-            ["sul", "12", "R$ 4.500"],
-            ["norte", "7", "R$ 2.100"],
+            ["south", "12", "$4,500"],
+            ["north", "7", "$2,100"],
         ]
     );
-    assert(str::contains(tbl, "Região"));
-    assert(str::contains(tbl, "R$ 4.500"));
+    assert(str::contains(tbl, "Region"));
+    assert(str::contains(tbl, "$4,500"));
 }
 
 fn main() {
-    "Aqo ETL Pipeline — Concluído!"
+    "Aqo ETL Pipeline — Complete!"
         |> tui::bold
         |> tui::fg("amber")
         |> tui::box_rounded
@@ -41,11 +41,11 @@ fn main() {
     println("");
 
     let tbl = tui::table(
-        ["Região", "Pedidos", "Receita"],
+        ["Region", "Orders", "Revenue"],
         [
-            ["sul", "12", "R$ 4.500"],
-            ["sudeste", "28", "R$ 9.800"],
-            ["norte", "7", "R$ 2.100"],
+            ["south", "12", "$4,500"],
+            ["southeast", "28", "$9,800"],
+            ["north", "7", "$2,100"],
         ]
     );
     println(tbl);

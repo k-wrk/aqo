@@ -1,39 +1,38 @@
-# Arquitetura do Seed Compiler
+# Seed Compiler Architecture
 
-O *seed compiler* do Aqo é escrito em Rust com **zero dependências externas** (`std` apenas) e dividido em estágios independentes, facilitando uma futura reescrita (*self-hosting*) do frontend em Aqo mantendo o runtime mínimo em C99.
+The Aqo seed compiler is written in Rust with **zero external dependencies** (`std` only) and structured into independent stages, paving the way for future self-hosting of the frontend in Aqo while keeping the minimal C99 runtime.
 
-## Pipeline de Compilação
+## Compilation Pipeline
 
 ```text
-arquivo.aq
+file.aq
    │
    ▼
-src/lexer.rs      → Tokens com Span (linha, coluna, byte offset)
+src/lexer.rs      → Tokens with Span (line, column, byte offset)
    │
    ▼
-src/parser.rs     → AST (recursive descent + desugaring de |>)
+src/parser.rs     → AST (recursive descent + |> and ${...} desugaring)
    │
    ▼
-src/typeck.rs     → CheckedProgram (inferência local, match exaustivo, monomorfização)
+src/typeck.rs     → CheckedProgram (local inference, exhaustive match, monomorphization)
    │
    ▼
-src/codegen_c.rs  → Código C99 estrito e legível
+src/codegen_c.rs  → Clean, strict C99 code
    │
    ▼
-src/driver.rs     → cc -std=c99 -O2 + runtime/aqo_rt.c → binário nativo
+src/driver.rs     → cc -std=c99 -O2 + runtime/aqo_rt.c → native binary
 ```
 
-## Inspecionando o C99 Gerado
+## Inspecting Generated C99
 
-Você pode visualizar exatamente o C99 que o compilador gera para qualquer programa:
+You can inspect the exact C99 emitted for any program:
 
 ```bash
-just emit-c examples/hello.aq
+aqo emit-c examples/hello.aq
 ```
 
-## Runtime C99 (`runtime/`)
+## C99 Runtime (`runtime/`)
 
-- `runtime/aqo_rt.h` e `runtime/aqo_rt.c` fornecem:
-  - `AqoString` com contagem de referências (`rc`).
-  - `AqoSlice` genérico por `elem_size` com Copy-on-Write (`rc == 1` muta in-place; `rc > 1` clona).
-  - Primitivas de I/O e conversão (`aqo_println`, `aqo_int_to_string`, etc.).
+- `runtime/aqo_rt.h` and `runtime/aqo_rt.c` provide:
+  - Reference-counted `AqoString`, `AqoSlice`, and `AqoMap` with Copy-on-Write (`rc == 1` mutates in-place; `rc > 1` clones).
+  - Standard library primitives (`std/str`, `std/slice`, `std/map`, `std/fs`, `std/io`, `std/env`, `std/path`, `std/csv`, `std/json`, `std/time`, `std/math`, `std/process`, `std/tui`).

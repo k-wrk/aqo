@@ -1,43 +1,34 @@
-# NDJSON em Streaming e Testes (`aqo test`)
+# NDJSON Streaming & Native Tests
 
-Para arquivos grandes de logs ou NDJSON (um objeto JSON por linha), `fs::each_line` lê linha por linha em memória constante ($O(1)$), combinando com `std/json` e testes nativos via `aqo test`.
+Process large NDJSON files in constant $O(1)$ memory with `fs::each_line` and `std/json`, and verify logic with built-in `aqo test` blocks:
 
 ```rust
 import std/fs;
 import std/json;
 import std/path;
 
-test "soma streaming de arquivo NDJSON" {
+test "stream NDJSON sum" {
     let tmp = path::join("/tmp", "events.jsonl");
     let _ = fs::write_lines(tmp, [
-        "{\"region\":\"sul\",\"amount\":100}",
-        "{\"region\":\"sul\",\"amount\":250}",
-        "{\"region\":\"norte\",\"amount\":50}",
+        "{\"region\":\"south\",\"amount\":100}",
+        "{\"region\":\"south\",\"amount\":250}",
+        "{\"region\":\"north\",\"amount\":50}",
     ]);
 
-    let sul_total = 0;
+    let south_total = 0;
     let _ = fs::each_line(tmp, |line| {
         let region = json::get_string(line, "region") |> opt::unwrap_or("");
-        if region == "sul" {
+        if region == "south" {
             let amt = json::get_int(line, "amount") |> opt::unwrap_or(0);
-            sul_total = sul_total + amt;
+            south_total = south_total + amt;
         }
     });
     let _ = fs::remove(tmp);
 
-    assert_eq(sul_total, 350);
+    assert_eq(south_total, 350);
 }
 ```
 
-Execute os testes diretamente pela CLI:
-
 ```bash
 aqo test examples/ndjson_test.aq
-```
-
-```text
-PASS string interpolation
-PASS std/json extraction and stringify
-PASS streaming fs::each_line on NDJSON
-3 test(s) passed
 ```

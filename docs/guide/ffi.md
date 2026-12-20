@@ -1,8 +1,6 @@
-# FFI com C (`extern fn`)
+# C FFI (`extern fn`)
 
-Aqo permite chamar funções de bibliotecas C diretamente usando declarações `extern fn`, sem camadas de abstração pesadas.
-
-## Declarando Funções Externas
+Aqo can call C library functions directly using `extern fn` declarations.
 
 ```rust
 extern fn abs(x: int) -> int;
@@ -14,13 +12,15 @@ fn main() {
 }
 ```
 
-- Parâmetros `string` são convertidos automaticamente para `const char *`.
-- Retornos `string` são encapsulados automaticamente em `string` do Aqo.
+- `string` arguments are automatically marshaled to `const char *`.
+- `string` return values are automatically wrapped as Aqo `string`.
 
-## Linkando Bibliotecas Externas (`-l`)
+## Linking External Libraries (`-l`)
 
-Para linkar bibliotecas C instaladas no sistema (como SQLite, DuckDB ou zlib), passe `-l <nome>` no `aqo build`:
+Pass `-l <lib>` to `aqo build` to link system C libraries (e.g. SQLite, DuckDB, zlib):
 
 ```bash
-aqo build meu_app.aq -o meu_app -l sqlite3
+aqo build app.aq -o app -l sqlite3
 ```
+
+Next: explore the **[Standard Library](../stdlib/prelude.md)**.

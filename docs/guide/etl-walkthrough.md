@@ -1,10 +1,6 @@
-# Pipeline ETL na Prática
+# ETL Pipeline Walkthrough
 
-Vamos juntar tudo o que vimos no guia analisando `examples/etl_basic.aq` passo a passo.
-
-## 1. Modelando os Dados
-
-Começamos definindo o registro de entrada (`RawRow`) e o resultado explícito da validação (`RowStatus`):
+Let's walk through `examples/etl_basic.aq` step by step.
 
 ```rust
 struct RawRow {
@@ -18,13 +14,7 @@ union RowStatus {
     Skipped,
     Invalid { id: int, reason: string },
 }
-```
 
-## 2. Validando Cada Registro
-
-Uma função pura transforma `RawRow` em `RowStatus`:
-
-```rust
 fn validate_row(row: RawRow) -> RowStatus {
     if row.amount < 0 {
         return RowStatus::Invalid { id: row.id, reason: "negative amount" };
@@ -32,40 +22,33 @@ fn validate_row(row: RawRow) -> RowStatus {
     if row.amount == 0 {
         return RowStatus::Skipped;
     }
-    RowStatus::Valid(row.amount)
+    return RowStatus::Valid(row.amount);
 }
-```
 
-## 3. Filtrando com `match` Exaustivo
-
-Percorremos o lote (`Slice[RawRow]`) e acumulamos apenas os valores válidos em um novo `Slice[int]`:
-
-```rust
 fn filter_valid_amounts(rows: Slice[RawRow]) -> Slice[int] {
     let out: Slice[int] = [];
     for r in rows {
-        let status = validate_row(r);
-        match status {
-            RowStatus::Valid(amt) => {
-                out = slice_push(out, amt);
-            },
-            RowStatus::Skipped => {
-                println("skipped row #" + int_to_string(r.id));
-            },
-            RowStatus::Invalid { id, reason } => {
-                println("invalid row #" + int_to_string(id) + ": " + reason);
-            },
+        match validate_row(r) {
+            RowStatus::Valid(amt) => { out = slice_push(out, amt); },
+            RowStatus::Skipped => { println("skipped row #${r.id}"); },
+            RowStatus::Invalid { id, reason } => { println("invalid row #${id}: ${reason}"); },
         }
     }
-    out
+    return out;
 }
-```
 
-## 4. Conectando o Pipeline com `|>`
+fn sum_amounts(amounts: Slice[int]) -> int {
+    let total = 0;
+    for a in amounts {
+        total = total + a;
+    }
+    return total;
+}
 
-Na função `main`, criamos a variável `batch` — que **não é uma palavra-chave da linguagem**, mas simplesmente um `Slice[RawRow]` representando um lote de registros em memória — e passamos esse lote pelo pipeline com `|>`:
+fn format_summary(total: int) -> string {
+    return "Total valid revenue: ${total}";
+}
 
-```rust
 fn main() {
     let batch = [
         RawRow { id: 1, customer: "Ana",   amount: 150 },
@@ -80,18 +63,4 @@ fn main() {
         |> format_summary
         |> println;
 }
-```
-
-Execute com:
-
-```bash
-just run examples/etl_basic.aq
-```
-
-Saída esperada:
-
-```text
-skipped row #2
-invalid row #3: negative amount
-Total valid revenue: 450
 ```

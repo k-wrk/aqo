@@ -1,20 +1,18 @@
 # `std/math`
 
-Operações matemáticas básicas para `int` e `float`.
+Basic math functions for `int` and `float`.
 
 ```rust
 import std/math;
 ```
 
-## Funções
-
-| Função | Assinatura | Descrição |
+| Function | Signature | Description |
 | --- | --- | --- |
-| `math::abs` | `(int) -> int` | Valor absoluto inteiro |
-| `math::abs_f` | `(float) -> float` | Valor absoluto de ponto flutuante |
-| `math::min` | `(int, int) -> int` | Menor de dois inteiros |
-| `math::max` | `(int, int) -> int` | Maior de dois inteiros |
-| `math::clamp` | `(int, int, int) -> int` | Limita `x` ao intervalo `[lo, hi]` |
-| `math::floor` | `(float) -> float` | Arredonda para baixo |
-| `math::ceil` | `(float) -> float` | Arredonda para cima |
-| `math::round` | `(float) -> float` | Arredonda para o inteiro mais próximo |
+| `math::abs` | `(int) -> int` | Integer absolute value |
+| `math::abs_f` | `(float) -> float` | Float absolute value |
+| `math::min` | `(int, int) -> int` | Minimum of two integers |
+| `math::max` | `(int, int) -> int` | Maximum of two integers |
+| `math::clamp` | `(int, int, int) -> int` | Clamp `x` to `[lo, hi]` |
+| `math::floor` | `(float) -> float` | Floor |
+| `math::ceil` | `(float) -> float` | Ceiling |
+| `math::round` | `(float) -> float` | Round to nearest integer |

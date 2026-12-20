@@ -1,26 +1,14 @@
 # `std/path`
 
-Manipulação de caminhos de arquivo.
+File path utilities.
 
 ```rust
 import std/path;
 ```
 
-## Funções
-
-| Função | Assinatura | Descrição |
+| Function | Signature | Description |
 | --- | --- | --- |
-| `path::join` | `(string, string) -> string` | Une dois segmentos de caminho |
-| `path::basename` | `(string) -> string` | Nome do arquivo (ex.: `"dados.csv"`) |
-| `path::dirname` | `(string) -> string` | Diretório pai |
-| `path::extension` | `(string) -> string` | Extensão sem ponto (ex.: `"csv"`) |
-
-## Exemplo
-
-```rust
-import std/path;
-
-let full = path::join("/tmp/etl", "vendas.csv");
-println(path::basename(full));  // vendas.csv
-println(path::extension(full)); // csv
-```
+| `path::join` | `(string, string) -> string` | Join two path segments |
+| `path::basename` | `(string) -> string` | File name (e.g. `"data.csv"`) |
+| `path::dirname` | `(string) -> string` | Parent directory |
+| `path::extension` | `(string) -> string` | Extension without dot (e.g. `"csv"`) |

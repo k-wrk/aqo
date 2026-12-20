@@ -1,6 +1,6 @@
-# Agregação e `GROUP BY` em Lote
+# Grouping & Aggregation
 
-Em pipelines de dados, é muito comum deduplicar registros por ID, agrupar por categoria/região (`GROUP BY`) e calcular somas e contagens. Em Aqo, isso é feito de forma declarativa com `std/slice` e `std/map`.
+Deduplicate records by ID, count frequencies, and compute `GROUP BY` sums declaratively with `std/slice` and `std/map`:
 
 ```rust
 import std/slice;
@@ -14,24 +14,20 @@ struct Sale {
 
 fn main() {
     let raw_sales = [
-        Sale { id: "1", region: "sul",   amount: 100 },
-        Sale { id: "2", region: "norte", amount: 50  },
-        Sale { id: "1", region: "sul",   amount: 100 }, // duplicado
-        Sale { id: "3", region: "sul",   amount: 200 },
+        Sale { id: "1", region: "south", amount: 100 },
+        Sale { id: "2", region: "north", amount: 50  },
+        Sale { id: "1", region: "south", amount: 100 }, // duplicate
+        Sale { id: "3", region: "south", amount: 200 },
     ];
 
-    // 1. Deduplica por ID
     let unique = raw_sales |> slice::unique_by(|s| s.id);
-
-    // 2. Contagem por região
     let counts = unique |> slice::count_by(|s| s.region);
-    println("Pedidos no sul: ${map::get_or(counts, \"sul\", 0)}");
+    println("South orders: ${map::get_or(counts, \"south\", 0)}");
 
-    // 3. GROUP BY região e soma de receita
     let grouped = unique |> slice::group_by(|s| s.region);
-    let sul_total = map::get_or(grouped, "sul", [])
+    let south_total = map::get_or(grouped, "south", [])
         |> slice::sum_by(|s| s.amount);
 
-    println("Receita total sul: ${sul_total}");
+    println("South revenue: ${south_total}");
 }
 ```
