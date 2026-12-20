@@ -58,7 +58,7 @@
 ; Literals
 (string_literal) @string
 (test_declaration
-  name: (string_literal) @function)
+  name: (string_literal) @link_uri)
 (escape_sequence) @string.escape
 (integer_literal) @number
 (float_literal) @number
