@@ -9,3 +9,7 @@
 (union_declaration
   "union" @context
   name: (type_identifier) @name) @item
+
+(test_declaration
+  "test" @context
+  name: (string_literal) @name) @item
