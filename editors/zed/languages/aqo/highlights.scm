@@ -58,7 +58,7 @@
 ; Literals
 (string_literal) @string
 (test_declaration
-  name: (string_literal) @title)
+  name: (string_literal) @function)
 (escape_sequence) @string.escape
 (integer_literal) @number
 (float_literal) @number
