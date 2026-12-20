@@ -76,7 +76,8 @@ fn render_toast_col(tick: int, col_w: int, inner_h: int) -> string {
     let p3 = math::min(100, math::max(0, (cycle - 28) * 3));
 
     let bar_w = math::clamp(col_w - 14, 12, 34);
-    let top_part = tui::bold(tui::fg_hex("1. Extract CSV", "#D99B43")) + " ${p1}%\n"
+    let top_part = "\n"
+        + tui::bold(tui::fg_hex("1. Extract CSV", "#D99B43")) + " ${p1}%\n"
         + styled_bar(p1, bar_w, "█", "▓", "░", "#D99B43") + "\n\n"
         + tui::bold(tui::fg_hex("2. Transform COW", "#38BDF8")) + " ${p2}%\n"
         + styled_bar(p2, bar_w, "⣿", "⣶", "⣀", "#38BDF8") + "\n\n"
