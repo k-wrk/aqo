@@ -9,7 +9,7 @@ repository = "https://github.com/k-wrk/aqo"
 [grammars.aqo]
 repository = "https://github.com/k-wrk/aqo"
 path = "editors/tree-sitter-aqo"
-rev = "main"
+rev = "8e69d1f846efbbe6e9a08beec76ec3d4e674dff2"
 
 [language_servers.aqo-lsp]
 name = "Aqo Language Server"
