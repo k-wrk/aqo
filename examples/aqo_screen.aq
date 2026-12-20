@@ -1,0 +1,246 @@
+// examples/aqo_screen.aq — Aqo CRT-01 Interactive Multi-Channel ASCII Screen
+// Channels: [1] Boot & Chakana Logo  [2] Sand/Data Rain  [3] Live Telemetry
+// Controls: 1/2/3 or ←/→ switch channel | a auto-cycle | q quit
+import std/str;
+import std/slice;
+import std/math;
+import std/tui;
+
+struct ScreenModel {
+    channel: int,   // 0 = Logo, 1 = Sand Rain, 2 = Telemetry
+    tick: int,
+    auto_cycle: bool,
+    running: bool,
+}
+
+fn initial_model() -> ScreenModel {
+    return ScreenModel {
+        channel: 0,
+        tick: 0,
+        auto_cycle: false,
+        running: true,
+    };
+}
+
+fn center_pad(spaces: int) -> string {
+    let out = "";
+    let i = 0;
+    while i < spaces {
+        out = out + " ";
+        i = i + 1;
+    }
+    return out;
+}
+
+fn ch_tab(label: string, active: bool) -> string {
+    if active {
+        return tui::badge(label, "amber");
+    }
+    return tui::dim(" ${label} ");
+}
+
+fn render_logo_channel(tick: int) -> string {
+    let phase = (tick / 3) % 4;
+    let gem_c = match phase {
+        0 => "#B4732A",
+        1 => "#D99B43",
+        2 => "#F5C26B",
+        _ => "#D99B43",
+    };
+    let w = "#F1F5F9";
+    let g = tui::bold(tui::fg_hex("◆", gem_c));
+
+    let l0 = "                " + tui::fg_hex("████████", w);
+    let l1 = "            " + tui::fg_hex("████", w) + "        " + tui::fg_hex("████", w);
+    let l2 = "        " + tui::fg_hex("████", w) + "       " + tui::fg_hex("╱╲", gem_c) + "       " + tui::fg_hex("████", w);
+    let l3 = "    " + tui::fg_hex("████", w) + "         " + tui::fg_hex("╱  ╲", gem_c) + "         " + tui::fg_hex("████", w);
+    let l4 = "    " + tui::fg_hex("████", w) + "        " + tui::fg_hex("╱ ", gem_c) + g + tui::fg_hex("  ╲", gem_c) + "        " + tui::fg_hex("████", w);
+    let l5 = "    " + tui::fg_hex("████", w) + "        " + tui::fg_hex("╲ ", gem_c) + g + tui::fg_hex("  ╱", gem_c) + "        " + tui::fg_hex("████", w);
+    let l6 = "    " + tui::fg_hex("████", w) + "         " + tui::fg_hex("╲  ╱", gem_c) + "         " + tui::fg_hex("████", w);
+    let l7 = "        " + tui::fg_hex("████", w) + "       " + tui::fg_hex("╲╱", gem_c) + "       " + tui::fg_hex("████", w);
+    let l8 = "            " + tui::fg_hex("████", w) + "        " + tui::fg_hex("████", w);
+    let l9 = "                " + tui::fg_hex("████████", w);
+    let sub = "         " + tui::bold(tui::fg_hex("A Q O   v0.1.0 · ALPHA", gem_c));
+
+    return l0 + "\n" + l1 + "\n" + l2 + "\n" + l3 + "\n" + l4 + "\n"
+        + l5 + "\n" + l6 + "\n" + l7 + "\n" + l8 + "\n" + l9 + "\n\n" + sub;
+}
+
+fn rain_cell(row: int, col: int, tick: int) -> string {
+    let offset = (col * 3 + 1) % 10;
+    let head = (tick + offset) % 10;
+    if row == head {
+        return tui::bold(tui::fg_hex("◈ ", "#F5C26B"));
+    }
+    if row == (head + 9) % 10 {
+        return tui::fg_hex("• ", "#D99B43");
+    }
+    if row == (head + 8) % 10 {
+        return tui::fg_hex("∘ ", "#94A3B8");
+    }
+    if row == (head + 7) % 10 {
+        return tui::dim("· ");
+    }
+    return "  ";
+}
+
+fn render_rain_channel(tick: int) -> string {
+    let out = "  " + tui::bold(tui::fg_hex("SAND / DATA STREAM", "#D99B43"))
+        + tui::dim("   [aqo = sand]") + "\n\n";
+    let r = 0;
+    while r < 9 {
+        let line = "  ";
+        let c = 0;
+        while c < 18 {
+            line = line + rain_cell(r, c, tick);
+            c = c + 1;
+        }
+        out = out + line + "\n";
+        r = r + 1;
+    }
+    return out + "  " + tui::dim("Streaming grains in O(1) memory...");
+}
+
+fn bar_char(v: int) -> string {
+    return match v % 8 {
+        0 => "▁",
+        1 => "▂",
+        2 => "▃",
+        3 => "▄",
+        4 => "▅",
+        5 => "▆",
+        6 => "▇",
+        _ => "█",
+    };
+}
+
+fn render_telemetry_channel(tick: int) -> string {
+    let tx_led = match (tick % 4) < 2 {
+        true => tui::fg_hex("● TX", "#34D399"),
+        false => tui::dim("○ TX"),
+    };
+    let rx_led = match ((tick + 2) % 4) < 2 {
+        true => tui::fg_hex("● RX", "#38BDF8"),
+        false => tui::dim("○ RX"),
+    };
+    let cow_led = tui::fg_hex("● COW", "#D99B43");
+
+    let wave = "";
+    let i = 0;
+    while i < 32 {
+        let h = ((tick + i * 2) % 14);
+        let level = match h > 7 { true => 14 - h, false => h };
+        wave = wave + bar_char(level);
+        i = i + 1;
+    }
+
+    let rate = 12400 + ((tick * 137) % 900);
+    let pct = 50 + ((tick * 3) % 48);
+
+    return "  " + tui::bold(tui::fg_hex("LIVE TELEMETRY", "#D99B43")) + "    "
+        + tx_led + "  " + rx_led + "  " + cow_led + "\n\n"
+        + "  " + tui::fg_hex(wave, "#D99B43") + "\n"
+        + "  " + tui::dim("────────────────────────────────") + "\n\n"
+        + "  Throughput:  " + tui::bold("${rate} rows/sec") + "\n"
+        + "  Memory:      " + tui::fg_hex("O(1) constant (RC + COW)", "#34D399") + "\n"
+        + "  GC Pauses:   " + tui::bold("0 ms") + "\n\n"
+        + "  " + tui::progress_bar(pct, 100, 22) + "\n";
+}
+
+fn render_view(m: ScreenModel) -> string {
+    let pwr = match ((m.tick / 6) % 2) == 0 {
+        true => tui::fg_hex("● PWR", "#34D399"),
+        false => tui::fg_hex("● PWR", "#10B981"),
+    };
+    let auto_badge = match m.auto_cycle {
+        true => "  " + tui::badge("AUTO", "green"),
+        false => "",
+    };
+
+    let bezel_top = pwr + "  " + tui::bold("AQO CRT-01") + auto_badge + "    "
+        + ch_tab("1:LOGO", m.channel == 0) + " "
+        + ch_tab("2:RAIN", m.channel == 1) + " "
+        + ch_tab("3:TEL", m.channel == 2);
+
+    let screen_body = match m.channel {
+        0 => render_logo_channel(m.tick),
+        1 => render_rain_channel(m.tick),
+        _ => render_telemetry_channel(m.tick),
+    };
+
+    let inner = tui::vstack(bezel_top, tui::dim("────────────────────────────────────────────────"), 0);
+    let full_inner = tui::vstack(inner, screen_body, 1);
+    let monitor = tui::panel("CRT-01 DISPLAY", full_inner, 56);
+
+    let stand = "                       " + tui::dim("║        ║") + "\n"
+        + "                 " + tui::dim("══════╩════════╩══════");
+
+    let crt = tui::vstack(monitor, stand, 0);
+
+    let w = tui::term_width();
+    let h = tui::term_height();
+    let pad_x = math::max(0, (w - 56) / 2);
+    let prefix = center_pad(pad_x);
+
+    let centered_lines = str::split(crt, "\n") |> slice::map(|l| prefix + l);
+    let centered = str::join(centered_lines, "\n");
+
+    let top_pad = math::max(1, (h - slice::len(centered_lines) - 2) / 2);
+    let top_space = "";
+    let t = 0;
+    while t < top_pad {
+        top_space = top_space + "\n";
+        t = t + 1;
+    }
+
+    let footer = prefix + tui::dim("1/2/3 or ←/→ channel  •  a auto-cycle  •  q quit");
+    return top_space + centered + "\n\n" + footer;
+}
+
+fn update(m: ScreenModel, key: string) -> ScreenModel {
+    if key == "q" || key == "esc" {
+        return ScreenModel { running: false, ..m };
+    }
+    if key == "1" { return ScreenModel { channel: 0, ..m }; }
+    if key == "2" { return ScreenModel { channel: 1, ..m }; }
+    if key == "3" { return ScreenModel { channel: 2, ..m }; }
+    if key == "right" { return ScreenModel { channel: (m.channel + 1) % 3, ..m }; }
+    if key == "left" { return ScreenModel { channel: (m.channel + 2) % 3, ..m }; }
+    if key == "a" { return ScreenModel { auto_cycle: !m.auto_cycle, ..m }; }
+    if key == "tick" {
+        let next_tick = m.tick + 1;
+        let next_ch = match m.auto_cycle && (next_tick % 35) == 0 {
+            true => (m.channel + 1) % 3,
+            false => m.channel,
+        };
+        return ScreenModel { tick: next_tick, channel: next_ch, ..m };
+    }
+    return m;
+}
+
+test "aqo crt screen renders all 3 channels" {
+    let m = initial_model();
+    let f0 = render_view(m);
+    assert(str::contains(f0, "A Q O"));
+
+    let m1 = update(m, "2");
+    let f1 = render_view(m1);
+    assert(str::contains(f1, "SAND / DATA STREAM"));
+
+    let m2 = update(m1, "3");
+    let f2 = render_view(m2);
+    assert(str::contains(f2, "LIVE TELEMETRY"));
+}
+
+fn main() {
+    let m = initial_model();
+    tui::enter_alt_screen();
+    tui::hide_cursor();
+    while m.running {
+        render_view(m) |> tui::render;
+        let key = tui::read_key_timeout(110);
+        m = update(m, key);
+    }
+    tui::show_cursor();
+    tui::leave_alt_screen();
+}

@@ -69,6 +69,10 @@ mission:
 showcase:
     cargo run --quiet -- run examples/tui_showcase.aq
 
+# Launch the Aqo CRT-01 Multi-Channel ASCII Screen
+screen:
+    cargo run --quiet -- run examples/aqo_screen.aq
+
 # Build the aqo compiler in release mode
 release:
     cargo build --release
