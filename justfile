@@ -65,6 +65,10 @@ tui:
 mission:
     cargo run --quiet -- run examples/etl_mission_control.aq
 
+# Launch the full-screen interactive Form & Animation TUI Showcase
+showcase:
+    cargo run --quiet -- run examples/tui_showcase.aq
+
 # Build the aqo compiler in release mode
 release:
     cargo build --release
