@@ -151,58 +151,46 @@ fn build_in_memory_markdown(m: ShowcaseModel) -> string {
 }
 
 fn animated_aqo_logo(tick: int) -> string {
-    let phase = (tick / 2) % 6;
-    let outer = match phase {
-        0 => "#94A3B8",
-        1 => "#CBD5E1",
-        2 => "#F8FAFC",
-        3 => "#F8FAFC",
-        4 => "#CBD5E1",
-        _ => "#94A3B8",
-    };
-    let mid = match (phase + 2) % 6 {
-        0 => "#64748B",
-        1 => "#94A3B8",
-        2 => "#E2E8F0",
-        3 => "#F8FAFC",
-        4 => "#E2E8F0",
-        _ => "#94A3B8",
-    };
-    let gem_color = match phase {
+    let frame = (tick / 2) % 4;
+    let c_gear = "#94A3B8";
+    let c_hi = "#F8FAFC";
+    let c_amber = match frame {
         0 => "#B4732A",
         1 => "#D99B43",
         2 => "#F5C26B",
-        3 => "#FFE0A3",
-        4 => "#F5C26B",
         _ => "#D99B43",
     };
-    let gem = match phase {
-        0 => "◇",
-        1 => "◈",
-        2 => "◆",
-        3 => "✦",
-        4 => "◆",
-        _ => "◈",
-    };
-    let shimmer = match phase {
-        0 => "·  ∘  •  ◈  •  ∘  ·",
-        1 => "∘  •  ◈  •  ∘  ·  ·",
-        2 => "•  ◈  •  ∘  ·  ·  ∘",
-        3 => "◈  •  ∘  ·  ·  ∘  •",
-        4 => "•  ∘  ·  ·  ∘  •  ◈",
-        _ => "∘  ·  ·  ∘  •  ◈  •",
-    };
 
-    let g = tui::bold(tui::fg_hex(gem, gem_color));
-    return tui::fg_hex("            ╭─────╮", outer) + "\n"
-        + tui::fg_hex("         ╭──┘     └──╮", outer) + "\n"
-        + tui::fg_hex("      ╭──┘  ", outer) + tui::fg_hex("╭─────╮", mid) + tui::fg_hex("  └──╮", outer) + "\n"
-        + tui::fg_hex("   ╭──┘  ", outer) + tui::fg_hex("╭──┘  ", mid) + g + tui::fg_hex("  └──╮", mid) + tui::fg_hex("  └──╮", outer) + "\n"
-        + tui::fg_hex("   ╰──╮  ", outer) + tui::fg_hex("╰──╮  ", mid) + g + tui::fg_hex("  ╭──╯", mid) + tui::fg_hex("  ╭──╯", outer) + "\n"
-        + tui::fg_hex("      ╰──╮  ", outer) + tui::fg_hex("╰─────╯", mid) + tui::fg_hex("  ╭──╯", outer) + "\n"
-        + tui::fg_hex("         ╰──╮     ╭──╯", outer) + "\n"
-        + tui::fg_hex("            ╰─────╯", outer) + "\n"
-        + "      " + tui::bold(tui::fg_hex("A  Q  O", gem_color)) + "  " + tui::fg_hex(shimmer, gem_color);
+    if frame == 0 {
+        return tui::fg_hex("         _   _                 ╭─────╮", c_gear) + "\n"
+            + tui::fg_hex("       _| |_| |_            ╭──┘  ", c_gear) + tui::fg_hex("◇", c_amber) + tui::fg_hex("  └──╮", c_gear) + "\n"
+            + tui::fg_hex("      |_   ○   _|  · ∘ •  ╭─┘  ", c_hi) + tui::bold(tui::fg_hex("A Q O", c_amber)) + tui::fg_hex("  └─╮", c_hi) + "\n"
+            + tui::fg_hex("       _| |_| |_          ╰─╮  ", c_gear) + tui::fg_hex("◈ ◈ ◈", c_amber) + tui::fg_hex("  ╭─╯", c_gear) + "\n"
+            + tui::fg_hex("         ¯   ¯              ╰──╮     ╭──╯", c_gear) + "\n"
+            + tui::fg_hex("     [ENGINE: ACTIVE]          ╰─────╯", c_amber);
+    }
+    if frame == 1 {
+        return tui::fg_hex("        \\  |  /                ╭─────╮", c_gear) + "\n"
+            + tui::fg_hex("      -- ( ○ ) --           ╭──┘  ", c_gear) + tui::fg_hex("◈", c_amber) + tui::fg_hex("  └──╮", c_gear) + "\n"
+            + tui::fg_hex("        /  |  \\    ∘ • ◈  ╭─┘  ", c_hi) + tui::bold(tui::fg_hex("A Q O", c_amber)) + tui::fg_hex("  └─╮", c_hi) + "\n"
+            + tui::fg_hex("       /  ¯ ¯  \\          ╰─╮  ", c_gear) + tui::fg_hex("◆ ◇ ◆", c_amber) + tui::fg_hex("  ╭─╯", c_gear) + "\n"
+            + tui::fg_hex("                            ╰──╮     ╭──╯", c_gear) + "\n"
+            + tui::fg_hex("     [ENGINE: ACTIVE]          ╰─────╯", c_amber);
+    }
+    if frame == 2 {
+        return tui::fg_hex("         |   |                 ╭─────╮", c_gear) + "\n"
+            + tui::fg_hex("       \\_( ● )_/            ╭──┘  ", c_gear) + tui::fg_hex("◆", c_amber) + tui::fg_hex("  └──╮", c_gear) + "\n"
+            + tui::fg_hex("      == (   ) ==  • ◈ ✦  ╭─┘  ", c_hi) + tui::bold(tui::fg_hex("A Q O", c_amber)) + tui::fg_hex("  └─╮", c_hi) + "\n"
+            + tui::fg_hex("       / ¯   ¯ \\          ╰─╮  ", c_gear) + tui::fg_hex("✦ ◆ ✦", c_amber) + tui::fg_hex("  ╭─╯", c_gear) + "\n"
+            + tui::fg_hex("         |   |              ╰──╮     ╭──╯", c_gear) + "\n"
+            + tui::fg_hex("     [ENGINE: ACTIVE]          ╰─────╯", c_amber);
+    }
+    return tui::fg_hex("        /  |  \\                ╭─────╮", c_gear) + "\n"
+        + tui::fg_hex("      -- ( ○ ) --           ╭──┘  ", c_gear) + tui::fg_hex("◈", c_amber) + tui::fg_hex("  └──╮", c_gear) + "\n"
+        + tui::fg_hex("        \\  |  /    ◈ • ∘  ╭─┘  ", c_hi) + tui::bold(tui::fg_hex("A Q O", c_amber)) + tui::fg_hex("  └─╮", c_hi) + "\n"
+        + tui::fg_hex("       \\  _ _  /          ╰─╮  ", c_gear) + tui::fg_hex("◇ ◆ ◇", c_amber) + tui::fg_hex("  ╭─╯", c_gear) + "\n"
+        + tui::fg_hex("                            ╰──╮     ╭──╯", c_gear) + "\n"
+        + tui::fg_hex("     [ENGINE: ACTIVE]          ╰─────╯", c_amber);
 }
 
 fn render_vhs_terminal(m: ShowcaseModel, right_w: int, inner_h: int) -> string {
