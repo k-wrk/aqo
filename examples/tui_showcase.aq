@@ -1,7 +1,6 @@
-// examples/tui_showcase.aq — Charm-inspired Showcase:
-// Stage 1: Huh-style Interactive Form (text input, select, checkboxes, confirm)
-// Stage 2: Split-screen Glow (in-memory Markdown renderer on left)
-//          + VHS (animated terminal typewriter playback on right)
+// examples/tui_showcase.aq — Aqo Interactive TUI Showcase
+// Stage 1: Interactive Form (text input, radio select, checkboxes, confirm)
+// Stage 2: Split-screen Markdown Preview (left) + Animated Terminal Playback (right)
 import std/str;
 import std/slice;
 import std/math;
@@ -113,7 +112,7 @@ fn render_form_stage(m: ShowcaseModel, h: int) -> string {
     };
 
     let header = tui::badge("AQO STUDIO", "amber") + "  "
-        + tui::bold(tui::fg_hex("Interactive Form Showcase (Huh-style)", "#F8FAFC"));
+        + tui::bold(tui::fg_hex("Interactive Form Showcase", "#F8FAFC"));
 
     let form = "\n"
         + field_cursor(m.focus == 0) + tui::bold("1. Text Input — Job Name") + "\n"
@@ -126,7 +125,7 @@ fn render_form_stage(m: ShowcaseModel, h: int) -> string {
         + field_cursor(m.focus == 3) + "   " + checkbox(m.dedup) + " Remove duplicate records\n\n"
         + field_cursor(m.focus == 4) + tui::bold("5. Checkbox — Apply Bonus") + "\n"
         + field_cursor(m.focus == 4) + "   " + checkbox(m.bonus) + " Add +10% revenue bonus\n\n"
-        + field_cursor(m.focus == 5) + tui::bold("6. Confirm — Launch Glow + VHS Showcase") + "\n"
+        + field_cursor(m.focus == 5) + tui::bold("6. Confirm — Launch Markdown + Terminal Playback") + "\n"
         + field_cursor(m.focus == 5) + "   " + confirm_row;
 
     let body = pad_to_height(form, math::max(14, h - 4));
@@ -148,30 +147,67 @@ fn build_in_memory_markdown(m: ShowcaseModel) -> string {
         + "```bash\n"
         + "aqo run ${m.job_name}.aq --region ${region_name(m.region_idx)}\n"
         + "```\n\n"
-        + "> Generated in memory and rendered with Glow-style tui::markdown";
+        + "> Generated in memory and rendered with std/tui markdown";
 }
 
 fn animated_aqo_logo(tick: int) -> string {
-    let phase = (tick / 3) % 4;
+    let phase = (tick / 2) % 6;
+    let outer = match phase {
+        0 => "#94A3B8",
+        1 => "#CBD5E1",
+        2 => "#F8FAFC",
+        3 => "#F8FAFC",
+        4 => "#CBD5E1",
+        _ => "#94A3B8",
+    };
+    let mid = match (phase + 2) % 6 {
+        0 => "#64748B",
+        1 => "#94A3B8",
+        2 => "#E2E8F0",
+        3 => "#F8FAFC",
+        4 => "#E2E8F0",
+        _ => "#94A3B8",
+    };
     let gem_color = match phase {
         0 => "#B4732A",
         1 => "#D99B43",
         2 => "#F5C26B",
+        3 => "#FFE0A3",
+        4 => "#F5C26B",
         _ => "#D99B43",
     };
-    let gem = tui::bold(tui::fg_hex("◈", gem_color));
-    let c = "#F1F5F9";
-    return tui::fg_hex("        ╭───╮", c) + "\n"
-        + tui::fg_hex("      ╭─┘   └─╮", c) + "\n"
-        + tui::fg_hex("    ╭─┘   ", c) + gem + tui::fg_hex("   └─╮", c) + "\n"
-        + tui::fg_hex("    ╰─╮       ╭─╯", c) + "\n"
-        + tui::fg_hex("      ╰─╮   ╭─╯", c) + "\n"
-        + tui::fg_hex("        ╰───╯", c) + "  " + tui::bold(tui::fg_hex("Aqo", gem_color));
+    let gem = match phase {
+        0 => "◇",
+        1 => "◈",
+        2 => "◆",
+        3 => "✦",
+        4 => "◆",
+        _ => "◈",
+    };
+    let shimmer = match phase {
+        0 => "·  ∘  •  ◈  •  ∘  ·",
+        1 => "∘  •  ◈  •  ∘  ·  ·",
+        2 => "•  ◈  •  ∘  ·  ·  ∘",
+        3 => "◈  •  ∘  ·  ·  ∘  •",
+        4 => "•  ∘  ·  ·  ∘  •  ◈",
+        _ => "∘  ·  ·  ∘  •  ◈  •",
+    };
+
+    let g = tui::bold(tui::fg_hex(gem, gem_color));
+    return tui::fg_hex("            ╭─────╮", outer) + "\n"
+        + tui::fg_hex("         ╭──┘     └──╮", outer) + "\n"
+        + tui::fg_hex("      ╭──┘  ", outer) + tui::fg_hex("╭─────╮", mid) + tui::fg_hex("  └──╮", outer) + "\n"
+        + tui::fg_hex("   ╭──┘  ", outer) + tui::fg_hex("╭──┘  ", mid) + g + tui::fg_hex("  └──╮", mid) + tui::fg_hex("  └──╮", outer) + "\n"
+        + tui::fg_hex("   ╰──╮  ", outer) + tui::fg_hex("╰──╮  ", mid) + g + tui::fg_hex("  ╭──╯", mid) + tui::fg_hex("  ╭──╯", outer) + "\n"
+        + tui::fg_hex("      ╰──╮  ", outer) + tui::fg_hex("╰─────╯", mid) + tui::fg_hex("  ╭──╯", outer) + "\n"
+        + tui::fg_hex("         ╰──╮     ╭──╯", outer) + "\n"
+        + tui::fg_hex("            ╰─────╯", outer) + "\n"
+        + "      " + tui::bold(tui::fg_hex("A  Q  O", gem_color)) + "  " + tui::fg_hex(shimmer, gem_color);
 }
 
 fn render_vhs_terminal(m: ShowcaseModel, right_w: int, inner_h: int) -> string {
     let dots = tui::fg_hex("● ", "#FF5F56") + tui::fg_hex("● ", "#FFBD2E") + tui::fg_hex("● ", "#27C93F");
-    let title = dots + tui::dim(" vhs — aqo terminal recording");
+    let title = dots + tui::dim(" aqo — terminal playback");
 
     let full_cmd = "aqo run ${m.job_name}.aq --region ${region_name(m.region_idx)}";
     let typed_len = math::min(str::len(full_cmd), m.vhs_step * 2);
@@ -216,15 +252,15 @@ fn render_split_stage(m: ShowcaseModel, w: int, h: int) -> string {
     let right_w = math::max(38, w - left_w - 4);
     let inner_h = math::max(14, h - 6);
 
-    let header = tui::badge("GLOW + VHS", "amber") + "  "
-        + tui::bold(tui::fg_hex("In-Memory Markdown (Left)  +  VHS Terminal Playback (Right)", "#F8FAFC"));
+    let header = tui::badge("AQO STUDIO", "amber") + "  "
+        + tui::bold(tui::fg_hex("Markdown Preview (Left)  +  Terminal Playback (Right)", "#F8FAFC"));
 
     let md = build_in_memory_markdown(m);
     let glow_rendered = pad_to_height(tui::markdown(md), inner_h + 2);
     let vhs_rendered = render_vhs_terminal(m, right_w, inner_h);
 
     let body = tui::hstack(glow_rendered, vhs_rendered, 3);
-    let footer = tui::dim("r replay VHS  •  b back to form  •  q quit");
+    let footer = tui::dim("r replay  •  b back to form  •  q quit");
     return tui::vstack(header, tui::vstack(body, footer, 0), 1);
 }
 
@@ -296,7 +332,7 @@ fn update(m: ShowcaseModel, key: string) -> ShowcaseModel {
     return m;
 }
 
-test "form inputs, in-memory Glow markdown, and VHS typewriter playback" {
+test "form inputs, in-memory markdown, and terminal playback" {
     let m = initial_model();
     let m1 = update(m, "x");
     assert_eq(m1.job_name, "sales_q4x");
@@ -306,7 +342,7 @@ test "form inputs, in-memory Glow markdown, and VHS typewriter playback" {
     let m3 = update(update(update(m2, "tick"), "tick"), "tick");
     let frame = render_view(m3);
     assert(str::contains(frame, "sales_q4x — ETL Spec"));
-    assert(str::contains(frame, "vhs — aqo terminal recording"));
+    assert(str::contains(frame, "aqo — terminal playback"));
 }
 
 fn main() {
