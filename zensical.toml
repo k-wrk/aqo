@@ -5,10 +5,11 @@ docs_dir = "docs"
 site_dir = "site"
 extra_css = ["stylesheets/extra.css"]
 
-# Structure inspired by https://elixir.hexdocs.pm/
+# Structure inspired by https://gleam.run
 nav = [
     { "Home" = "index.md" },
-    { "Getting Started" = [
+    { "Install" = "install.md" },
+    { "Guide" = [
         { "Basic Types" = "guide/basic-types.md" },
         { "Operators & Pipe" = "guide/basic-operators.md" },
         { "Pattern Matching & Unions" = "guide/pattern-matching.md" },
@@ -18,7 +19,7 @@ nav = [
         { "Modules & Tooling" = "guide/modules-and-tooling.md" },
         { "C FFI" = "guide/ffi.md" },
     ] },
-    { "Standard Library" = [
+    { "Stdlib" = [
         { "Prelude" = "stdlib/prelude.md" },
         { "std/str" = "stdlib/str.md" },
         { "std/slice" = "stdlib/slice.md" },
@@ -45,8 +46,8 @@ nav = [
     ] },
     { "Internals" = [
         { "Seed Compiler Architecture" = "internals/architecture.md" },
+        { "LLMs Guide" = "llms-guide.md" },
     ] },
-    { "LLMs" = "llms-guide.md" },
 ]
 
 [project.theme]
@@ -57,6 +58,7 @@ favicon = "assets/logo-dark.png"
 features = [
     "navigation.instant",
     "navigation.tracking",
+    "navigation.tabs",
     "navigation.top",
     "navigation.footer",
     "content.code.copy",
