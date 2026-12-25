@@ -1,5 +1,5 @@
 mod ast;
-mod codegen_c;
+mod codegen_rs;
 mod driver;
 mod fmt;
 mod lexer;
@@ -15,13 +15,19 @@ use std::process;
 
 fn print_usage() {
     eprintln!(
-        "aqo — Seed Compiler for the Aqo (.aq) language\n\
+        "aqo — Compiler for the Aqo (.aq) language\n\
          \n\
          Usage:\n\
-           aqo run <file.aq>              Compile and execute immediately\n\
-           aqo build <file.aq> [-o out]   Compile to a native binary via cc (C99)\n\
+           aqo run <file.aq> [flags]      Compile and execute immediately\n\
+             --dry-run                    Set AQO_DRY_RUN=1 (skip side effects / DLQ writes)\n\
+             --headless                   Set AQO_HEADLESS=1 (disable interactive TUI)\n\
+             --sample <N>                 Set AQO_SAMPLE=<N> (limit records processed)\n\
+             --dlq <path>                 Set AQO_DLQ_PATH=<path> (default: rejected.ndjson)\n\
+             --json                       Emit a compact JSON execution report to stdout\n\
+           aqo init <file.aq>             Create a starter ETL .aq template\n\
+           aqo build <file.aq> [-o out] [--release]  Compile to a native binary via Rust (aqo_rt)\n\
            aqo check <file.aq>            Type-check without generating a binary\n\
-           aqo emit-c <file.aq>           Emit generated C99 to stdout\n\
+           aqo emit-rs <file.aq>          Emit generated Rust to stdout\n\
            aqo test <file.aq>             Compile and run test blocks\n\
            aqo fmt <file.aq>              Format an Aqo source file in-place\n\
            aqo lsp                        Start the Aqo Language Server (stdio)"
@@ -50,8 +56,8 @@ fn main() {
                 process::exit(1);
             }
         },
-        "emit-c" => match driver::emit_c_file(file) {
-            Ok(c) => print!("{}", c),
+        "emit-rs" => match driver::emit_rs_file(file) {
+            Ok(rs) => print!("{}", rs),
             Err(e) => {
                 eprintln!("{}", e);
                 process::exit(1);
@@ -60,11 +66,15 @@ fn main() {
         "build" => {
             let mut out: Option<&Path> = None;
             let mut libs: Vec<String> = Vec::new();
+            let mut release = false;
             let mut i = 3;
             while i < args.len() {
                 if args[i] == "-o" && i + 1 < args.len() {
                     out = Some(Path::new(&args[i + 1]));
                     i += 2;
+                } else if args[i] == "--release" {
+                    release = true;
+                    i += 1;
                 } else if args[i] == "-l" && i + 1 < args.len() {
                     libs.push(args[i + 1].clone());
                     i += 2;
@@ -75,7 +85,7 @@ fn main() {
                     i += 1;
                 }
             }
-            match driver::build_file_with_libs(file, out, &libs) {
+            match driver::build_file_with_options(file, out, &libs, release) {
                 Ok(bin) => println!("built: {}", bin.display()),
                 Err(e) => {
                     eprintln!("{}", e);
@@ -109,13 +119,149 @@ fn main() {
                 }
             }
         }
-        "run" => match driver::run_file(file) {
-            Ok(code) => process::exit(code),
-            Err(e) => {
-                eprintln!("{}", e);
+        "init" => {
+            if file.exists() {
+                eprintln!("error: '{}' already exists", file.display());
                 process::exit(1);
             }
-        },
+            if let Some(parent) = file.parent() {
+                if !parent.as_os_str().is_empty() {
+                    if let Err(e) = std::fs::create_dir_all(parent) {
+                        eprintln!("failed to create directory '{}': {}", parent.display(), e);
+                        process::exit(1);
+                    }
+                }
+            }
+            let template = r#"import std/json;
+import std/runner;
+import std/slice;
+
+union RecordCheck {
+    Valid { id: string, amount: int },
+    Rejected { raw: string, reason: string },
+}
+
+fn validate(raw: string) -> RecordCheck {
+    if !json::is_valid(raw) {
+        return RecordCheck::Rejected { raw: raw, reason: "invalid JSON" };
+    }
+    let id_opt = json::get_string(raw, "id");
+    if !opt::is_some(id_opt) {
+        return RecordCheck::Rejected { raw: raw, reason: "missing id" };
+    }
+    let amt_opt = json::get_int(raw, "amount");
+    if !opt::is_some(amt_opt) {
+        return RecordCheck::Rejected { raw: raw, reason: "missing amount" };
+    }
+    let id = opt::unwrap_or(id_opt, "");
+    let amount = opt::unwrap_or(amt_opt, 0);
+    if amount <= 0 {
+        return RecordCheck::Rejected { raw: raw, reason: "non-positive amount" };
+    }
+    return RecordCheck::Valid { id: id, amount: amount };
+}
+
+fn main() {
+    let records = [
+        "{\"id\":\"ord-1\",\"amount\":120}",
+        "{\"id\":\"ord-2\",\"amount\":-5}",
+        "{\"id\":\"ord-3\",\"amount\":300}",
+    ];
+
+    let batch = match runner::sample_limit() {
+        Some(n) => slice::take(records, n),
+        None => records,
+    };
+
+    let valid_count = 0;
+    let rejected_count = 0;
+
+    for raw in batch {
+        match validate(raw) {
+            RecordCheck::Valid { id, amount } => {
+                valid_count = valid_count + 1;
+                if !runner::is_headless() {
+                    println("[ok] ${id}: ${amount}");
+                }
+            },
+            RecordCheck::Rejected { raw, reason } => {
+                rejected_count = rejected_count + 1;
+                let _ = runner::dlq_write(raw);
+                if !runner::is_headless() {
+                    println("[dlq] ${reason}");
+                }
+            },
+        }
+    }
+
+    if !runner::is_headless() {
+        println("done: valid=${valid_count} rejected=${rejected_count} dry_run=${runner::is_dry_run()}");
+    }
+}
+"#;
+            if let Err(e) = std::fs::write(file, template) {
+                eprintln!("failed to write '{}': {}", file.display(), e);
+                process::exit(1);
+            }
+            println!("initialized: {}", file.display());
+        }
+        "run" => {
+            let mut opts = driver::RunOptions::default();
+            let mut i = 3;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--dry-run" => {
+                        opts.dry_run = true;
+                        i += 1;
+                    }
+                    "--headless" => {
+                        opts.headless = true;
+                        i += 1;
+                    }
+                    "--json" => {
+                        opts.json_report = true;
+                        i += 1;
+                    }
+                    "--sample" => {
+                        if i + 1 >= args.len() {
+                            eprintln!("error: --sample requires a positive integer argument");
+                            process::exit(1);
+                        }
+                        match args[i + 1].parse::<i64>() {
+                            Ok(n) if n > 0 => opts.sample = Some(n),
+                            _ => {
+                                eprintln!(
+                                    "error: invalid --sample value '{}' (expected positive integer)",
+                                    args[i + 1]
+                                );
+                                process::exit(1);
+                            }
+                        }
+                        i += 2;
+                    }
+                    "--dlq" => {
+                        if i + 1 >= args.len() {
+                            eprintln!("error: --dlq requires a file path argument");
+                            process::exit(1);
+                        }
+                        opts.dlq_path = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    other => {
+                        eprintln!("error: unknown flag '{}' for 'aqo run'", other);
+                        print_usage();
+                        process::exit(1);
+                    }
+                }
+            }
+            match driver::run_file_with_options(file, &opts) {
+                Ok(code) => process::exit(code),
+                Err(e) => {
+                    eprintln!("{}", e);
+                    process::exit(1);
+                }
+            }
+        }
         _ => {
             eprintln!("unknown command '{}'", cmd);
             print_usage();
@@ -144,8 +290,12 @@ mod tests {
                 println(int_to_string(res));
             }
         "#;
-        let c = driver::compile_source_to_c("test.aq", src).expect("should compile");
-        assert!(c.contains("aqo_fn_double(aqo_fn_add(((aqo_int)10LL), ((aqo_int)5LL)))"));
+        let rs = driver::compile_source_to_rs("test.aq", src).expect("should compile");
+        assert!(
+            rs.contains("aqo_fn_double(aqo_fn_add("),
+            "unexpected Rust output:\n{}",
+            rs
+        );
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # `std/math`
 
-Basic math functions for `int` and `float`.
+Basic numeric utilities for `int` and `float`, including bounds clamping, min/max selection, and floating-point rounding.
 
 ```rust
 import std/math;
@@ -16,3 +16,19 @@ import std/math;
 | `math::floor` | `(float) -> float` | Floor |
 | `math::ceil` | `(float) -> float` | Ceiling |
 | `math::round` | `(float) -> float` | Round to nearest integer |
+
+## Example
+
+```rust
+import std/math;
+
+fn main() {
+    let clamped = math::clamp(120, 0, 100);
+    let delta = math::abs(-15);
+    let rounded = math::round(3.7);
+
+    println("Clamped: " + int_to_string(clamped));
+    println("Delta: " + int_to_string(delta));
+    println("Rounded: " + float_to_string(rounded));
+}
+```

@@ -10,6 +10,9 @@ test:
     cargo run --quiet -- test examples/etl_data_ops_test.aq
     cargo run --quiet -- test examples/ffi_and_tui_test.aq
     cargo run --quiet -- test examples/tui_dashboard.aq
+    cargo run --quiet -- test examples/etl_sqlite.aq
+    cargo run --quiet -- test examples/ai_schema_gate.aq
+    cargo run --quiet -- test examples/runner_demo.aq
 
 # Run native `test` blocks in a single .aq file
 aqo-test file:
@@ -45,9 +48,32 @@ fmt file="":
 lsp:
     cargo run --quiet -- lsp
 
-# Emit generated C99 code to stdout
-emit-c file:
-    cargo run --quiet -- emit-c {{file}}
+# Emit generated Rust code to stdout
+emit-rs file:
+    cargo run --quiet -- emit-rs {{file}}
+
+# Build and benchmark Fase 1 reference examples (incremental build time + execution time/peak RSS)
+bench:
+    #!/usr/bin/env sh
+    set -eu
+    mkdir -p /tmp/aqo_bench
+    for ex in etl_sqlite ai_schema_gate; do
+        src="examples/${ex}.aq"
+        bin="/tmp/aqo_bench/${ex}"
+        echo "=== Benchmark: ${src} ==="
+        echo "-- Build (incremental) --"
+        if [ "$(uname -s)" = "Darwin" ]; then
+            /usr/bin/time -p cargo run --quiet -- build "${src}" -o "${bin}"
+            echo "-- Execute (time + peak RSS) --"
+            /usr/bin/time -l "${bin}"
+        else
+            time cargo run --quiet -- build "${src}" -o "${bin}"
+            echo "-- Execute --"
+            time "${bin}"
+        fi
+        echo ""
+    done
+    rm -rf /tmp/aqo_bench
 
 # Run all non-interactive bundled examples
 examples:

@@ -30,6 +30,16 @@ nav = [
         { "std/path" = "stdlib/path.md" },
         { "std/csv" = "stdlib/csv.md" },
         { "std/json" = "stdlib/json.md" },
+        { "std/compress" = "stdlib/compress.md" },
+        { "std/xlsx" = "stdlib/xlsx.md" },
+        { "std/parquet" = "stdlib/parquet.md" },
+        { "std/sqlite" = "stdlib/sqlite.md" },
+        { "std/pg" = "stdlib/pg.md" },
+        { "std/mysql" = "stdlib/mysql.md" },
+        { "std/mongo" = "stdlib/mongo.md" },
+        { "std/s3" = "stdlib/s3.md" },
+        { "std/http" = "stdlib/http.md" },
+        { "std/runner" = "stdlib/runner.md" },
         { "std/time" = "stdlib/time.md" },
         { "std/math" = "stdlib/math.md" },
         { "std/process" = "stdlib/process.md" },
@@ -37,6 +47,10 @@ nav = [
     ] },
     { "Examples" = [
         { "ETL Pipeline Walkthrough" = "guide/etl-walkthrough.md" },
+        { "ETL with SQLite & DLQ" = "examples/etl-sqlite.md" },
+        { "Runner CLI & Dry-Run" = "examples/runner-cli.md" },
+        { "AI Schema Gate" = "examples/ai-schema-gate.md" },
+        { "Multi-Source Connectors" = "examples/multi-source-etl.md" },
         { "Grouping & Aggregation" = "examples/grouping-and-aggregation.md" },
         { "NDJSON Streaming & Tests" = "examples/ndjson-streaming-tests.md" },
         { "Reading CSV" = "examples/reading-csv.md" },
@@ -44,10 +58,7 @@ nav = [
         { "Building a CLI" = "examples/building-cli.md" },
         { "Interactive TUI Dashboard" = "examples/tui-dashboard.md" },
     ] },
-    { "Internals" = [
-        { "Seed Compiler Architecture" = "internals/architecture.md" },
-        { "LLMs Guide" = "llms-guide.md" },
-    ] },
+    { "LLMs Guide" = "llms-guide.md" },
 ]
 
 [project.theme]

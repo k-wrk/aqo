@@ -47,3 +47,27 @@ import std/tui;
 | `tui::read_key_timeout` | `(int) -> string` | Non-blocking key read with timeout (`"tick"` on timeout) |
 | `tui::enter_alt_screen` / `leave_alt_screen` | `() -> unit` | Alternate screen buffer |
 | `tui::hide_cursor` / `show_cursor` / `clear` | `() -> unit` | Cursor visibility and screen clear |
+
+## Example
+
+```rust
+import std/tui;
+
+fn main() {
+    let title = "Pipeline Status" |> tui::bold() |> tui::fg_hex("#D99B43");
+    let status = tui::badge("OK", "green");
+    let bar = tui::progress_bar(75, 100, 24);
+    let table = tui::table(
+        ["Stage", "Rows"],
+        [["extract", "12,400"], ["transform", "12,400"]],
+    );
+
+    let body = tui::vstack(status + " " + bar, table, 1);
+    let card = tui::panel(title, body, 48);
+    println(card);
+
+    if tui::confirm("Continue to load stage?") {
+        println("Starting load...");
+    }
+}
+```

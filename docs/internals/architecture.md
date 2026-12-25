@@ -1,6 +1,6 @@
 # Seed Compiler Architecture
 
-The Aqo seed compiler is written in Rust with **zero external dependencies** (`std` only) and structured into independent stages, paving the way for future self-hosting of the frontend in Aqo while keeping the minimal C99 runtime.
+The Aqo seed compiler is written in Rust with **zero external dependencies** (`std` only) and structured into independent stages, compiling Aqo programs to Rust backed by the `runtime/aqo_rt` crate.
 
 ## Compilation Pipeline
 
@@ -17,22 +17,23 @@ src/parser.rs     → AST (recursive descent + |> and ${...} desugaring)
 src/typeck.rs     → CheckedProgram (local inference, exhaustive match, monomorphization)
    │
    ▼
-src/codegen_c.rs  → Clean, strict C99 code
+src/codegen_rs.rs → Clean Rust code
    │
    ▼
-src/driver.rs     → cc -std=c99 -O2 + runtime/aqo_rt.c → native binary
+src/driver.rs     → cargo build (persistent .aqo/target incremental cache) + runtime/aqo_rt → native binary
 ```
 
-## Inspecting Generated C99
+## Inspecting Generated Rust
 
-You can inspect the exact C99 emitted for any program:
+You can inspect the exact Rust code emitted for any program:
 
 ```bash
-aqo emit-c examples/hello.aq
+aqo emit-rs examples/hello.aq
 ```
 
-## C99 Runtime (`runtime/`)
+## Rust Runtime (`runtime/aqo_rt`)
 
-- `runtime/aqo_rt.h` and `runtime/aqo_rt.c` provide:
-  - Reference-counted `AqoString`, `AqoSlice`, and `AqoMap` with Copy-on-Write (`rc == 1` mutates in-place; `rc > 1` clones).
-  - Standard library primitives (`std/str`, `std/slice`, `std/map`, `std/fs`, `std/io`, `std/env`, `std/path`, `std/csv`, `std/json`, `std/time`, `std/math`, `std/process`, `std/tui`).
+- `runtime/aqo_rt` is a Rust library crate providing:
+  - Reference-counted `AqoString`, `AqoSlice<T>`, and `AqoMap<V>` with Copy-on-Write (`Rc::make_mut` mutates in-place when unique and clones when shared).
+  - Standard library primitives (`std/str`, `std/slice`, `std/map`, `std/fs`, `std/io`, `std/env`, `std/path`, `std/csv` via `csv`, `std/json` via `serde_json`, `std/sqlite` via bundled `rusqlite`, `std/time`, `std/math`, `std/process`, `std/tui`).
+  - Fast rebuilds via a persistent `.aqo/target` incremental Cargo cache so `aqo_rt` and its dependencies are compiled once.

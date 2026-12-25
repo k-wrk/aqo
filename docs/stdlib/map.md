@@ -1,6 +1,6 @@
 # `std/map`
 
-Copy-on-Write dictionary `Map[string, V]` for aggregations and lookups.
+Copy-on-Write string-keyed dictionary `Map[string, V]` for aggregations, configuration tables, and fast in-memory lookups.
 
 ```rust
 import std/map;
@@ -18,3 +18,25 @@ import std/map;
 | `map::keys` | `(Map[string, V]) -> Slice[string]` | All keys |
 | `map::values` | `(Map[string, V]) -> Slice[V]` | All values |
 | `map::merge` | `(Map[string, V], Map[string, V]) -> Map[string, V]` | Merge two maps |
+
+## Example
+
+```rust
+import std/map;
+
+fn main() {
+    let empty: Map[string, int] = map::new();
+    let scores = empty
+        |> map::set("ada", 95)
+        |> map::set("grace", 98);
+
+    match map::get(scores, "ada") {
+        Some(score) => println("Ada: " + int_to_string(score)),
+        None => println("Ada not found"),
+    }
+
+    let guest = map::get_or(scores, "guest", 0);
+    println("Guest: " + int_to_string(guest));
+    println("Entries: " + int_to_string(map::len(scores)));
+}
+```

@@ -1,6 +1,6 @@
 # Install Aqo
 
-Aqo is currently in **v0.1.0 Alpha** and is built from source using its zero-dependency Rust seed compiler.
+Aqo is currently in **v0.2.0 Alpha** and is built from source using its Rust seed compiler.
 
 ## Requirements
 

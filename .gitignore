@@ -1,5 +1,6 @@
 # Rust / Cargo
-/target/
+target/
+.aqo/
 **/*.rs.bk
 *.pdb
 
@@ -17,6 +18,14 @@
 editors/zed/grammars/
 /hello
 /etl_basic
+
+# Local data / ETL outputs
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+rejected.ndjson
 
 # Editor & OS files
 .DS_Store

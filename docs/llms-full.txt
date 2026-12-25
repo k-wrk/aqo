@@ -8,10 +8,11 @@ Aqo is a minimalist, explicit programming language with a lean functional core, 
 
 ## 1. CLI Commands
 
-- `aqo run <file.aq>` — Compile and execute immediately
-- `aqo build <file.aq> [-o out]` — Build native binary
+- `aqo run <file.aq> [--dry-run] [--headless] [--sample <N>] [--dlq <path>] [--json]` — Compile and execute immediately (passing `AQO_DRY_RUN`, `AQO_HEADLESS`, `AQO_SAMPLE`, `AQO_DLQ_PATH` and optionally emitting a JSON run report)
+- `aqo init <file.aq>` — Create a starter ETL `.aq` template using `std/runner` and `std/json`
+- `aqo build <file.aq> [-o out] [--release]` — Build native binary (`--release` enables optimized release profile; optional stdlib modules are compiled on-demand via Cargo features in `runtime/aqo_rt` only when imported)
 - `aqo check <file.aq>` — Type-check without building
-- `aqo emit-c <file.aq>` — Emit generated C99 to stdout
+- `aqo emit-rs <file.aq>` — Emit generated Rust to stdout (builds use `runtime/aqo_rt` and a persistent `.aqo/target` incremental cache)
 - `aqo test <file.aq>` — Compile and run `test` blocks
 - `aqo fmt <file.aq>` — Format source file in-place
 - `aqo lsp` — Start JSON-RPC Language Server over stdio
@@ -48,15 +49,25 @@ Aqo is a minimalist, explicit programming language with a lean functional core, 
 - **`std/str`:** `len`, `concat`, `trim`, `split(s, sep) -> Slice[string]`, `join(parts, sep)`, `contains`, `starts_with`, `ends_with`, `replace(s, from, to)`, `to_lower`, `to_upper`, `slice(s, start, len)`, `pad_left(s, w, ch)`, `pad_right(s, w, ch)`, `parse_int(s) -> Result[int, string]`, `parse_float(s) -> Result[float, string]`
 - **`std/slice`:** `len`, `is_empty`, `push(s, el)`, `set(s, i, el)`, `get(s, i)`, `take(s, n)`, `skip(s, n)`, `reverse(s)`, `concat(a, b)`, `chunk(s, n)`, `filter(s, |x| bool)`, `map(s, |x| expr)`, `fold(s, init, |acc, x| expr)`, `flat_map(s, |x| Slice[U])`, `find(s, |x| bool) -> Option[T]`, `any`, `all`, `count`, `sum_by(s, |x| int)`, `unique_by(s, |x| string)`, `group_by(s, |x| string) -> Map[string, Slice[T]]`, `count_by(s, |x| string) -> Map[string, int]`
 - **`std/map`:** `new() -> Map[string, V]`, `set(m, k, v)`, `get(m, k) -> Option[V]`, `get_or(m, k, default) -> V`, `has(m, k) -> bool`, `remove(m, k)`, `len(m) -> int`, `keys(m) -> Slice[string]`, `values(m) -> Slice[V]`, `merge(a, b)`
-- **`std/fs`:** `read_to_string(path) -> Result[string, string]`, `write_string(path, content) -> Result[unit, string]`, `append_string(path, content) -> Result[unit, string]`, `exists(path) -> bool`, `remove(path) -> Result[unit, string]`, `read_lines(path) -> Result[Slice[string], string]`, `write_lines(path, lines) -> Result[unit, string]`, `each_line(path, |line| { ... }) -> Result[unit, string]`
+- **`std/fs`:** `read_to_string(path) -> Result[string, string]`, `write_string(path, content) -> Result[unit, string]`, `append_string(path, content) -> Result[unit, string]`, `exists(path) -> bool`, `remove(path) -> Result[unit, string]`, `read_lines(path) -> Result[Slice[string], string]`, `write_lines(path, lines) -> Result[unit, string]`, `each_line(path, |line| { ... }) -> Result[unit, string]`, `glob(pattern) -> Result[Slice[string], string]`, `list_dir(path) -> Result[Slice[string], string]`
 - **`std/io`:** `read_line() -> Option[string]`, `read_stdin() -> Result[string, string]`, `write_stdout(s)`, `write_stderr(s)`
 - **`std/env`:** `args() -> Slice[string]`, `var(name) -> Option[string]`, `cwd() -> Result[string, string]`, `exit(code: int)`
 - **`std/path`:** `join(a, b)`, `basename(p)`, `dirname(p)`, `extension(p)`
-- **`std/csv`:** `parse_line(line, sep) -> Slice[string]`, `format_row(cols, sep) -> string`
+- **`std/csv`:** `parse_line(line, sep) -> Slice[string]`, `format_row(cols, sep) -> string`, `parse_with_headers(content, sep) -> Slice[Map[string, string]]`
 - **`std/time`:** `now_unix_ms() -> int`, `elapsed_ms(start) -> int`
 - **`std/math`:** `abs(int)`, `abs_f(float)`, `min(a, b)`, `max(a, b)`, `clamp(x, lo, hi)`, `floor(float)`, `ceil(float)`, `round(float)`
 - **`std/process`:** `run(cmd: string) -> Result[string, string]`
-- **`std/json`:** `is_valid`, `get_string`, `get_int`, `get_float`, `get_bool`, `stringify_string`
+- **`std/json`:** `is_valid`, `get_string`, `get_int`, `get_float`, `get_bool`, `get_path(json, path) -> Option[string]`, `parse_array(json) -> Result[Slice[string], string]`, `stringify_string`, `stringify_map(m) -> string`, `stringify_slice(s) -> string`
+- **`std/compress`** *(on-demand feature)*: `gzip_read(path) -> Result[string, string]`, `gzip_write(path, content) -> Result[unit, string]`, `zstd_read(path) -> Result[string, string]`, `zstd_write(path, content) -> Result[unit, string]`
+- **`std/xlsx`** *(on-demand feature)*: `sheet_names(path) -> Result[Slice[string], string]`, `read_sheet_json(path, sheet) -> Result[Slice[string], string]`
+- **`std/parquet`** *(on-demand feature)*: `read_json(path) -> Result[Slice[string], string]`
+- **`std/http`** *(on-demand feature)*: `get(url) -> Result[string, string]`, `post(url, body, headers) -> Result[string, string]`
+- **`std/runner`:** `is_dry_run() -> bool`, `is_headless() -> bool`, `sample_limit() -> Option[int]`, `dlq_path() -> string`, `dlq_write(record: string) -> Result[unit, string]`
+- **`std/sqlite`** *(on-demand feature)*: `exec(db, sql) -> Result[int, string]`, `exec_params(db, sql, params) -> Result[int, string]`, `query_json(db, sql, params) -> Result[Slice[string], string]`, `query_scalar(db, sql, params) -> Result[Option[string], string]`
+- **`std/pg`** *(on-demand feature)*: `exec(conn, sql) -> Result[int, string]`, `query_json(conn, sql) -> Result[Slice[string], string]`, `query_scalar(conn, sql) -> Result[Option[string], string]`
+- **`std/mysql`** *(on-demand feature)*: `exec(conn, sql) -> Result[int, string]`, `query_json(conn, sql) -> Result[Slice[string], string]`, `query_scalar(conn, sql) -> Result[Option[string], string]`
+- **`std/mongo`** *(on-demand feature)*: `find_json(uri, db, coll, filter_json) -> Result[Slice[string], string]`, `insert_json(uri, db, coll, doc_json) -> Result[string, string]`
+- **`std/s3`** *(on-demand feature)*: `get_object(endpoint, region, bucket, key, ak, sk) -> Result[string, string]`, `put_object(endpoint, region, bucket, key, body, ak, sk) -> Result[unit, string]`, `list_keys(endpoint, region, bucket, prefix, ak, sk) -> Result[Slice[string], string]` (supports AWS S3, Cloudflare R2, and MinIO)
 - **`std/tui`:** `bold`, `dim`, `italic`, `underline`, `fg`, `bg`, `fg_hex`, `bg_hex`, `badge`, `box_rounded`, `panel`, `hstack`, `vstack`, `table`, `list`, `progress_bar`, `spinner`, `markdown`, `confirm`, `input`, `select`, `render`, `read_key`, `read_key_timeout`, `term_width`, `term_height`, `enter_alt_screen`, `leave_alt_screen`, `hide_cursor`, `show_cursor`, `clear`
 - **C FFI:** `extern fn name(arg: Type) -> Ret;` + `aqo build file.aq -l <lib>`
 - **Native Tests:** `test "name" { assert(...); assert_eq(a, b); }` via `aqo test file.aq`

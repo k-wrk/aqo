@@ -1,6 +1,6 @@
 # `std/slice`
 
-Copy-on-Write slice operations and declarative ETL transformations.
+Copy-on-Write slice operations and declarative ETL transformations (`filter`, `map`, `fold`, `group_by`, and aggregations) designed to compose cleanly with the `|>` pipe operator.
 
 ```rust
 import std/slice;
@@ -30,3 +30,26 @@ import std/slice;
 | `slice::unique_by` | `(Slice[T], \|T\| -> string) -> Slice[T]` | Deduplicate by key |
 | `slice::group_by` | `(Slice[T], \|T\| -> string) -> Map[string, Slice[T]]` | Group by key (`GROUP BY`) |
 | `slice::count_by` | `(Slice[T], \|T\| -> string) -> Map[string, int]` | Frequency count by key |
+
+## Example
+
+```rust
+import std/slice;
+
+fn main() {
+    let numbers = [1, 2, 3, 4, 5, 6];
+
+    let doubled_evens = numbers
+        |> slice::filter(|n| n % 2 == 0)
+        |> slice::map(|n| n * 2);
+
+    let total = slice::sum_by(doubled_evens, |n| n);
+    println("Sum of doubled evens: " + int_to_string(total));
+
+    let first_big = slice::find(doubled_evens, |n| n > 5);
+    match first_big {
+        Some(v) => println("First > 5: " + int_to_string(v)),
+        None => println("None found"),
+    }
+}
+```

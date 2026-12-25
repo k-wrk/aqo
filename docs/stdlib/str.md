@@ -1,6 +1,6 @@
 # `std/str`
 
-Immutable UTF-8 string manipulation and safe numeric parsing.
+Immutable UTF-8 string manipulation, formatting, and safe numeric parsing for text cleaning and ETL normalization.
 
 ```rust
 import std/str;
@@ -24,3 +24,25 @@ import std/str;
 | `str::pad_right` | `(string, int, string) -> string` | Right-pad to `width` |
 | `str::parse_int` | `(string) -> Result[int, string]` | Parse `int` safely |
 | `str::parse_float` | `(string) -> Result[float, string]` | Parse `float` safely |
+
+## Example
+
+```rust
+import std/str;
+
+fn main() {
+    let raw = "  Ada, Grace, Linus  ";
+    let cleaned = raw
+        |> str::trim()
+        |> str::to_lower()
+        |> str::replace(" ", "");
+
+    let names = str::split(cleaned, ",");
+    println("Joined: " + str::join(names, " | "));
+
+    match str::parse_int("42") {
+        Ok(n) => println("Parsed: " + int_to_string(n)),
+        Err(e) => eprintln("Parse error: " + e),
+    }
+}
+```

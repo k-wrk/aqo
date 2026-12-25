@@ -1,6 +1,6 @@
 # Prelude
 
-Built-in types and functions always available without `import`.
+Built-in types, printing helpers, conversions, assertions, and `Option`/`Result` utilities always available in every Aqo file without an `import`.
 
 ## Built-in Types
 
@@ -25,3 +25,28 @@ Built-in types and functions always available without `import`.
 | `opt::is_some` | `(Option[T]) -> bool` | `true` if `Some` |
 | `res::unwrap_or` | `(Result[T, E], T) -> T` | Unwrap `Ok` or return default |
 | `res::is_ok` | `(Result[T, E]) -> bool` | `true` if `Ok` |
+
+## Example
+
+```rust
+fn divide(a: int, b: int) -> Result[int, string] {
+    if b == 0 {
+        return Err("division by zero");
+    }
+    return Ok(a / b);
+}
+
+fn main() {
+    let maybe_port: Option[int] = None;
+    let port = opt::unwrap_or(maybe_port, 8080);
+    println("Listening on port " + int_to_string(port));
+
+    let outcome = divide(42, 6);
+    println("Success: " + bool_to_string(res::is_ok(outcome)));
+
+    match outcome {
+        Ok(value) => println("Result: " + int_to_string(value)),
+        Err(msg) => eprintln("Error: " + msg),
+    }
+}
+```

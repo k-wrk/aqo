@@ -9,7 +9,7 @@ hide:
     <img src="assets/logo-dark.png" alt="Aqo Logo" class="aqo-hero__logo" />
   </div>
   <div class="aqo-hero-split__content">
-    <div class="aqo-version-pill">v0.1.0 · Alpha — Active Development</div>
+    <div class="aqo-version-pill">v0.2.0 · Alpha — Active Development</div>
     <h1 class="aqo-hero__headline">
       <strong>Aqo</strong> is a <strong>minimalist</strong>, <strong>explicit</strong> language for
       <strong>ETL</strong> and <strong>fast native CLIs</strong>.

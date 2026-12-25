@@ -20,6 +20,7 @@ pub enum Type {
 }
 
 impl Type {
+    #[allow(dead_code)]
     pub fn mangle(&self) -> String {
         match self {
             Type::Int => "int".to_string(),
@@ -95,7 +96,9 @@ pub struct CheckedProgram {
     pub fns: HashMap<String, FnSig>,
     pub extern_fns: HashSet<String>,
     pub expr_types: HashMap<(usize, usize), Type>,
+    #[allow(dead_code)]
     pub option_types: BTreeSet<Type>,
+    #[allow(dead_code)]
     pub result_types: BTreeSet<(Type, Type)>,
 }
 
@@ -961,8 +964,101 @@ impl TypeChecker {
             "json::is_valid" => {
                 return self.check_fixed_call(callee, args, &[Type::String], Type::Bool, span);
             }
+            // std/runner
+            "runner::is_dry_run" => {
+                return self.check_fixed_call(callee, args, &[], Type::Bool, span);
+            }
+            "runner::is_headless" => {
+                return self.check_fixed_call(callee, args, &[], Type::Bool, span);
+            }
+            "runner::sample_limit" => {
+                self.option_types.insert(Type::Int);
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[],
+                    Type::Option(Box::new(Type::Int)),
+                    span,
+                );
+            }
+            "runner::dlq_path" => {
+                return self.check_fixed_call(callee, args, &[], Type::String, span);
+            }
+            "runner::dlq_write" => {
+                self.result_types.insert((Type::Unit, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String],
+                    Type::Result(Box::new(Type::Unit), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "runner::mask_secret" => {
+                return self.check_fixed_call(callee, args, &[Type::String], Type::String, span);
+            }
+            // std/sqlite
+            "sqlite::exec" => {
+                self.result_types.insert((Type::Int, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(Type::Int), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "sqlite::exec_params" => {
+                self.result_types.insert((Type::Int, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[
+                        Type::String,
+                        Type::String,
+                        Type::Slice(Box::new(Type::String)),
+                    ],
+                    Type::Result(Box::new(Type::Int), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "sqlite::query_json" => {
+                let slice_str = Type::Slice(Box::new(Type::String));
+                self.result_types.insert((slice_str.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String, slice_str.clone()],
+                    Type::Result(Box::new(slice_str), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "sqlite::query_scalar" => {
+                self.option_types.insert(Type::String);
+                let opt_str = Type::Option(Box::new(Type::String));
+                self.result_types.insert((opt_str.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[
+                        Type::String,
+                        Type::String,
+                        Type::Slice(Box::new(Type::String)),
+                    ],
+                    Type::Result(Box::new(opt_str), Box::new(Type::String)),
+                    span,
+                );
+            }
             "json::stringify_string" => {
                 return self.check_fixed_call(callee, args, &[Type::String], Type::String, span);
+            }
+            "json::stringify_map" => {
+                let map_str = Type::Map(Box::new(Type::String), Box::new(Type::String));
+                return self.check_fixed_call(callee, args, &[map_str], Type::String, span);
+            }
+            "json::stringify_slice" => {
+                let slice_str = Type::Slice(Box::new(Type::String));
+                return self.check_fixed_call(callee, args, &[slice_str], Type::String, span);
             }
             "json::get_string" => {
                 self.option_types.insert(Type::String);
@@ -1001,6 +1097,27 @@ impl TypeChecker {
                     args,
                     &[Type::String, Type::String],
                     Type::Option(Box::new(Type::Bool)),
+                    span,
+                );
+            }
+            "json::get_path" => {
+                self.option_types.insert(Type::String);
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Option(Box::new(Type::String)),
+                    span,
+                );
+            }
+            "json::parse_array" => {
+                let s_str = Type::Slice(Box::new(Type::String));
+                self.result_types.insert((s_str.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String],
+                    Type::Result(Box::new(s_str), Box::new(Type::String)),
                     span,
                 );
             }
@@ -1120,6 +1237,16 @@ impl TypeChecker {
                     span,
                 );
             }
+            "csv::parse_with_headers" => {
+                let map_str = Type::Map(Box::new(Type::String), Box::new(Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Slice(Box::new(map_str)),
+                    span,
+                );
+            }
             "str::contains" | "str::starts_with" | "str::ends_with" => {
                 return self.check_fixed_call(callee, args, &[Type::String, Type::String], Type::Bool, span);
             }
@@ -1204,7 +1331,7 @@ impl TypeChecker {
                     span,
                 );
             }
-            "fs::read_lines" => {
+            "fs::read_lines" | "fs::glob" | "fs::list_dir" => {
                 let s_str = Type::Slice(Box::new(Type::String));
                 self.result_types.insert((s_str.clone(), Type::String));
                 return self.check_fixed_call(
@@ -1363,6 +1490,248 @@ impl TypeChecker {
                     args,
                     &[Type::String],
                     Type::Result(Box::new(Type::String), Box::new(Type::String)),
+                    span,
+                );
+            }
+            // std/http
+            "http::get" => {
+                self.result_types.insert((Type::String, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String],
+                    Type::Result(Box::new(Type::String), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "http::post_json" => {
+                self.result_types.insert((Type::String, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(Type::String), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "http::post_json_auth" => {
+                self.result_types.insert((Type::String, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String, Type::String],
+                    Type::Result(Box::new(Type::String), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "http::request" => {
+                let map_str = Type::Map(Box::new(Type::String), Box::new(Type::String));
+                self.result_types.insert((map_str.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String, Type::String, map_str.clone()],
+                    Type::Result(Box::new(map_str), Box::new(Type::String)),
+                    span,
+                );
+            }
+            // std/compress
+            "compress::gzip_read" | "compress::zstd_read" => {
+                self.result_types.insert((Type::String, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String],
+                    Type::Result(Box::new(Type::String), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "compress::gzip_write" | "compress::zstd_write" => {
+                self.result_types.insert((Type::Unit, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(Type::Unit), Box::new(Type::String)),
+                    span,
+                );
+            }
+            // std/xlsx
+            "xlsx::sheet_names" => {
+                let slice_str = Type::Slice(Box::new(Type::String));
+                self.result_types.insert((slice_str.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String],
+                    Type::Result(Box::new(slice_str), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "xlsx::read_sheet_json" => {
+                let slice_str = Type::Slice(Box::new(Type::String));
+                self.result_types.insert((slice_str.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(slice_str), Box::new(Type::String)),
+                    span,
+                );
+            }
+            // std/parquet
+            "parquet::read_json" => {
+                let slice_str = Type::Slice(Box::new(Type::String));
+                self.result_types.insert((slice_str.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String],
+                    Type::Result(Box::new(slice_str), Box::new(Type::String)),
+                    span,
+                );
+            }
+            // std/pg
+            "pg::exec" => {
+                self.result_types.insert((Type::Int, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(Type::Int), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "pg::query_json" => {
+                let slice_str = Type::Slice(Box::new(Type::String));
+                self.result_types.insert((slice_str.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(slice_str), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "pg::query_scalar" => {
+                let opt_str = Type::Option(Box::new(Type::String));
+                self.option_types.insert(Type::String);
+                self.result_types.insert((opt_str.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(opt_str), Box::new(Type::String)),
+                    span,
+                );
+            }
+            // std/mysql
+            "mysql::exec" => {
+                self.result_types.insert((Type::Int, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(Type::Int), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "mysql::query_json" => {
+                let slice_str = Type::Slice(Box::new(Type::String));
+                self.result_types.insert((slice_str.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(slice_str), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "mysql::query_scalar" => {
+                let opt_str = Type::Option(Box::new(Type::String));
+                self.option_types.insert(Type::String);
+                self.result_types.insert((opt_str.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(opt_str), Box::new(Type::String)),
+                    span,
+                );
+            }
+            // std/mongo
+            "mongo::find_json" => {
+                let slice_str = Type::Slice(Box::new(Type::String));
+                self.result_types.insert((slice_str.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String, Type::String, Type::String],
+                    Type::Result(Box::new(slice_str), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "mongo::insert_json" => {
+                self.result_types.insert((Type::String, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String, Type::String, Type::String],
+                    Type::Result(Box::new(Type::String), Box::new(Type::String)),
+                    span,
+                );
+            }
+            // std/s3
+            "s3::get_object" => {
+                self.result_types.insert((Type::String, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[
+                        Type::String,
+                        Type::String,
+                        Type::String,
+                        Type::String,
+                        Type::String,
+                        Type::String,
+                    ],
+                    Type::Result(Box::new(Type::String), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "s3::put_object" => {
+                self.result_types.insert((Type::Unit, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[
+                        Type::String,
+                        Type::String,
+                        Type::String,
+                        Type::String,
+                        Type::String,
+                        Type::String,
+                        Type::String,
+                    ],
+                    Type::Result(Box::new(Type::Unit), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "s3::list_keys" => {
+                let slice_str = Type::Slice(Box::new(Type::String));
+                self.result_types.insert((slice_str.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[
+                        Type::String,
+                        Type::String,
+                        Type::String,
+                        Type::String,
+                        Type::String,
+                        Type::String,
+                    ],
+                    Type::Result(Box::new(slice_str), Box::new(Type::String)),
                     span,
                 );
             }
