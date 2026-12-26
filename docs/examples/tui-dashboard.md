@@ -1,6 +1,10 @@
-# Interactive TUI Dashboard
+# Real-Time TUI Dashboard
 
-Build a flicker-free, multi-panel interactive ETL dashboard in the style of **Bubble Tea + Ratatui + Glamour** with `std/tui`:
+Build a **full-screen, responsive, flicker-free** ETL Mission Control dashboard in the style of **Bubble Tea + Ratatui + Glamour** using `std/tui`.
+
+It dynamically reads `tui::term_width()` and `tui::term_height()` on every frame to fill 100% of your terminal with a split top workspace, a full-width live telemetry table, animated progress/spinner, and a pinned keyboard shortcut footer:
+
+![Real-Time TUI Dashboard](../assets/tui/dashboard.gif)
 
 ```rust
 import std/str;
@@ -11,57 +15,101 @@ import std/math;
 struct Model {
     selected: int,
     tick: int,
+    paused: bool,
     running: bool,
 }
 
 fn render_view(m: Model) -> string {
-    let header = tui::badge("AQO ETL", "amber") + "  " + tui::spinner(m.tick) + " "
-        + tui::fg_hex("Real-Time Pipeline Monitor", "#F1F5F9");
+    let w = math::max(80, tui::term_width());
+    let h = math::max(24, tui::term_height());
 
-    let pipelines = ["sales_2026.csv", "crm_customers.jsonl", "daily_inventory.csv"];
-    let left_panel = tui::panel("Pipelines", tui::list(pipelines, m.selected), 28);
+    let status_badge = tui::badge("LIVE", "green");
+    if m.paused {
+        status_badge = tui::badge("PAUSED", "red");
+    }
 
+    let header = tui::badge("AQO MISSION CONTROL", "amber")
+        + "  " + status_badge
+        + "  " + tui::spinner(m.tick)
+        + " " + tui::bold("Real-Time ETL Telemetry")
+        + "  " + tui::dim("(${w}x${h})");
+
+    let left_w = math::max(28, (w - 4) * 32 / 100);
+    let right_w = math::max(44, w - left_w - 4);
+
+    let pipelines = [
+        "sales_2026.csv        [OK]",
+        "crm_customers.jsonl   [RUN]",
+        "ollama_schema_gate    [RUN]",
+        "daily_inventory.pq    [WAIT]",
+    ];
+    let left_panel = tui::panel("Pipelines", tui::list(pipelines, m.selected), left_w);
+
+    let pct = math::min(100, 35 + (m.tick * 4) % 66);
     let detail_md = match m.selected {
-        0 => "# Sales 2026\n- Status: OK\n- Records: 12,400\n> Completed in 18ms",
-        1 => "# CRM Customers\n- Status: Running\n- Format: NDJSON streaming\n> O(1) memory",
-        _ => "# Daily Inventory\n- Status: Queued\n- Output: report.csv",
+        0 => "# Sales 2026 (CSV -> SQLite)\n- Throughput: 48,200 rows/s\n- Valid: 12,397  |  DLQ: 3\n> Completed in 18ms",
+        1 => "# CRM Customers (NDJSON Stream)\n- Throughput: 61,500 rows/s\n- Memory: O(1) constant stream\n> Active worker #2",
+        2 => "# Ollama AI Schema Gate\n- Model: llama3.2 (JSON mode)\n- Accept: 94%  |  Review: 4%  |  Reject: 2%\n> Connected to localhost:11434",
+        _ => "# Daily Inventory (Parquet -> S3)\n- Source: events.parquet\n- Target: s3://etl-staging/daily/\n> Waiting for upstream batch",
     };
 
-    let detail_body = tui::vstack(tui::markdown(detail_md), tui::progress_bar(75, 100, 26), 1);
-    let right_panel = tui::panel("Details", detail_body, 44);
+    let bar_w = math::max(20, right_w - 22);
+    let detail_body = tui::vstack(tui::markdown(detail_md), tui::progress_bar(pct, 100, bar_w), 1);
+    let right_panel = tui::panel("Selected Pipeline Details", detail_body, right_w);
 
-    let content = tui::vstack(header, tui::hstack(left_panel, right_panel, 2), 1);
-    let pad_lines = math::max(1, tui::term_height() - slice::len(str::split(content, "\n")) - 2);
-    let footer = tui::dim("↑/↓ navigate  •  q quit");
+    let top_row = tui::hstack(left_panel, right_panel, 2);
 
-    return tui::vstack(content, footer, pad_lines);
+    let tbl = tui::table(
+        ["Pipeline", "Stage", "Rows", "DLQ", "Latency", "Status"],
+        [
+            ["sales_2026.csv",     "load",      "12,397", "3",  "18ms",  "OK"],
+            ["crm_customers.jsonl","transform", "84,120", "0",  "42ms",  "RUNNING"],
+            ["ollama_schema_gate", "validate",  "1,040",  "21", "112ms", "RUNNING"],
+            ["daily_inventory.pq", "extract",   "0",      "0",  "-",     "QUEUED"],
+        ],
+    );
+    let bottom_panel = tui::panel("Live Stage Telemetry", tbl, w - 2);
+
+    let body = tui::vstack(header, tui::vstack(top_row, bottom_panel, 1), 1);
+    let used_lines = slice::len(str::split(body, "\n"));
+    let pad_lines = math::max(1, h - used_lines - 2);
+    let footer = tui::dim("↑/↓ select pipeline  •  space pause/resume  •  r reset  •  q quit");
+
+    return tui::vstack(body, footer, pad_lines);
 }
 
 fn update(m: Model, key: string) -> Model {
     return match key {
         "q" => Model { running: false, ..m },
-        "down" => Model { selected: math::min(2, m.selected + 1), ..m },
+        "down" => Model { selected: math::min(3, m.selected + 1), ..m },
         "up" => Model { selected: math::max(0, m.selected - 1), ..m },
-        "tick" => Model { tick: m.tick + 1, ..m },
+        " " => Model { paused: !m.paused, ..m },
+        "r" => Model { tick: 0, selected: 0, paused: false, ..m },
+        "tick" => match m.paused {
+            true => m,
+            false => Model { tick: m.tick + 1, ..m },
+        },
         _ => m,
     };
 }
 
 fn main() {
-    let m = Model { selected: 0, tick: 0, running: true };
+    let m = Model { selected: 0, tick: 0, paused: false, running: true };
     tui::enter_alt_screen();
     tui::hide_cursor();
+
     while m.running {
         render_view(m) |> tui::render;
         m = update(m, tui::read_key_timeout(120));
     }
+
     tui::show_cursor();
     tui::leave_alt_screen();
 }
 ```
 
-Run it in your terminal:
+## Run It
 
 ```bash
-just tui
+aqo run examples/tui/dashboard.aq
 ```

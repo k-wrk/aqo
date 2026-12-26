@@ -1,15 +1,15 @@
 # Prelude
 
-Built-in types, printing helpers, conversions, assertions, and `Option`/`Result` utilities always available in every Aqo file without an `import`.
+The **Prelude** is automatically imported into every Aqo file. It provides Aqo's built-in generic types, printing helpers, primitive-to-string conversions, test assertions, and `Option`/`Result` utilities without requiring an `import` statement.
 
 ## Built-in Types
 
-- `Option[T]` (`Some(v)` / `None`)
-- `Result[T, E]` (`Ok(v)` / `Err(e)`)
-- `Slice[T]` (COW dynamic slice)
-- `Map[string, V]` (COW dictionary)
+- **`Option[T]`** (`Some(v)` / `None`) — Represents an optional value, replacing `null`.
+- **`Result[T, E]`** (`Ok(v)` / `Err(e)`) — Represents a recoverable success or failure.
+- **`Slice[T]`** — Dynamically sized, Copy-on-Write array.
+- **`Map[string, V]`** — Copy-on-Write string-keyed dictionary.
 
-## Functions
+## Quick Reference
 
 | Function | Signature | Description |
 | --- | --- | --- |
@@ -26,7 +26,61 @@ Built-in types, printing helpers, conversions, assertions, and `Option`/`Result`
 | `res::unwrap_or` | `(Result[T, E], T) -> T` | Unwrap `Ok` or return default |
 | `res::is_ok` | `(Result[T, E]) -> bool` | `true` if `Ok` |
 
-## Example
+---
+
+## Printing (`println`, `print`, `eprintln`)
+
+Use `println` for standard output, `print` when you want to stay on the same line (such as prompts), and `eprintln` for diagnostics and errors so they don't pollute `stdout` pipelines.
+
+```rust
+println("Pipeline started");
+print("Progress: ");
+println("100%");
+eprintln("Warning: 2 rows skipped");
+```
+
+## Explicit Conversions (`int_to_string`, `float_to_string`, `bool_to_string`)
+
+Because Aqo never performs implicit string coercion with `+`, use these helpers (or `"${expr}"` interpolation) to convert primitives to text:
+
+```rust
+let n = 42;
+let rate = 0.75;
+let ok = true;
+
+println("n=" + int_to_string(n) + ", rate=" + float_to_string(rate) + ", ok=" + bool_to_string(ok));
+```
+
+## Assertions (`assert`, `assert_eq`)
+
+Used inside `test "..."` blocks (and runtime invariants) to verify expected values:
+
+```rust
+test "assertions" {
+    assert(2 + 2 == 4);
+    assert_eq("aqo", "aqo");
+}
+```
+
+## `Option` & `Result` Helpers (`opt::*`, `res::*`)
+
+When you want a concise fallback without writing a full `match` block:
+
+```rust
+let maybe_port: Option[int] = None;
+let port = opt::unwrap_or(maybe_port, 8080); // 8080
+let has_port = opt::is_some(maybe_port);     // false
+```
+
+```rust
+let parsed: Result[int, string] = Err("invalid");
+let safe_val = res::unwrap_or(parsed, 0); // 0
+let succeeded = res::is_ok(parsed);       // false
+```
+
+---
+
+## Putting It Together
 
 ```rust
 fn divide(a: int, b: int) -> Result[int, string] {

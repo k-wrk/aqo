@@ -1,10 +1,12 @@
 # `std/slice`
 
-Copy-on-Write slice operations and declarative ETL transformations (`filter`, `map`, `fold`, `group_by`, and aggregations) designed to compose cleanly with the `|>` pipe operator.
+Copy-on-Write slice operations and declarative ETL transformations (`filter`, `map`, `fold`, `group_by`, and aggregations) designed to compose cleanly with the `|>` pipe operator and closures (`|x| expr`).
 
 ```rust
 import std/slice;
 ```
+
+## Quick Reference
 
 | Function | Signature | Description |
 | --- | --- | --- |
@@ -31,7 +33,70 @@ import std/slice;
 | `slice::group_by` | `(Slice[T], \|T\| -> string) -> Map[string, Slice[T]]` | Group by key (`GROUP BY`) |
 | `slice::count_by` | `(Slice[T], \|T\| -> string) -> Map[string, int]` | Frequency count by key |
 
-## Example
+---
+
+## Core Inspection & Copy-on-Write Updates
+
+- **`slice::len(xs)`** / **`slice::is_empty(xs)`** inspect size.
+- **`slice::push(xs, val)`** appends `val` and returns a new slice.
+- **`slice::set(xs, idx, val)`** returns a new slice with index `idx` updated.
+- **`slice::get(xs, idx)`** reads element `idx` with bounds checking.
+
+```rust
+let xs = [10, 20, 30];
+let ys = xs |> slice::push(40) |> slice::set(0, 99);
+// ys == [99, 20, 30, 40], xs is unchanged
+```
+
+## Slicing, Batching & Reordering
+
+- **`slice::take(xs, n)`** / **`slice::skip(xs, n)`** paginate or drop headers.
+- **`slice::chunk(xs, size)`** splits a slice into batches of `size` — ideal for bulk DB inserts or API pagination.
+- **`slice::concat(a, b)`** and **`slice::reverse(xs)`** combine or invert order.
+
+```rust
+let batches = records |> slice::skip(1) |> slice::chunk(100);
+```
+
+## Functional Combinators (`filter`, `map`, `fold`, `flat_map`)
+
+Transform collections declaratively without manual index loops:
+
+```rust
+let total = [1, 2, 3, 4, 5, 6]
+    |> slice::filter(|n| n % 2 == 0)
+    |> slice::map(|n| n * 10)
+    |> slice::fold(0, |acc, n| acc + n); // 120
+```
+
+## Predicates & Lookups (`find`, `any`, `all`, `count`)
+
+- **`slice::find(xs, pred)`** returns `Option[T]` (`Some(first)` or `None`).
+- **`slice::any(xs, pred)`** / **`slice::all(xs, pred)`** return `bool`.
+- **`slice::count(xs, pred)`** returns the number of matching items.
+
+```rust
+let has_negative = amounts |> slice::any(|a| a < 0);
+let valid_count  = amounts |> slice::count(|a| a > 0);
+```
+
+## ETL Aggregations (`sum_by`, `unique_by`, `group_by`, `count_by`)
+
+Built specifically for SQL-like analytics in pure Aqo:
+
+- **`slice::sum_by(xs, |x| x.amount)`** sums an `int` projection.
+- **`slice::unique_by(xs, |x| x.id)`** deduplicates preserving first occurrence.
+- **`slice::group_by(xs, |x| x.region)`** returns `Map[string, Slice[T]]`.
+- **`slice::count_by(xs, |x| x.region)`** returns `Map[string, int]`.
+
+```rust
+let by_region = sales |> slice::group_by(|s| s.region);
+let counts    = sales |> slice::count_by(|s| s.region);
+```
+
+---
+
+## Putting It Together
 
 ```rust
 import std/slice;
@@ -44,11 +109,10 @@ fn main() {
         |> slice::map(|n| n * 2);
 
     let total = slice::sum_by(doubled_evens, |n| n);
-    println("Sum of doubled evens: " + int_to_string(total));
+    println("Sum of doubled evens: ${total}");
 
-    let first_big = slice::find(doubled_evens, |n| n > 5);
-    match first_big {
-        Some(v) => println("First > 5: " + int_to_string(v)),
+    match slice::find(doubled_evens, |n| n > 5) {
+        Some(v) => println("First > 5: ${v}"),
         None => println("None found"),
     }
 }

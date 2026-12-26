@@ -1,6 +1,6 @@
 [package]
 name = "aqo"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "Seed compiler for the Aqo (.aq) programming language targeting Rust"
 

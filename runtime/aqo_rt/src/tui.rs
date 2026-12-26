@@ -513,10 +513,19 @@ pub fn select(prompt: String, options: Vec<String>) -> i64 {
         return 0;
     }
     let mut sel: i64 = 0;
+    let total_lines = n + 1;
+    let mut first = true;
     hide_cursor();
     loop {
+        if !first {
+            print!("\x1b[{}A", total_lines);
+        }
+        first = false;
         let view = vstack(bold(prompt.clone()), list(options.clone(), sel), 0);
-        render(view);
+        for line in view.lines() {
+            println!("\x1b[2K\r{}", line);
+        }
+        let _ = io::stdout().flush();
         let k = read_key();
         if k == "up" && sel > 0 {
             sel -= 1;

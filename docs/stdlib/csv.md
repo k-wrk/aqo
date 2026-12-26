@@ -1,18 +1,53 @@
 # `std/csv`
 
-CSV and TSV parsing and formatting with RFC-4180 quote handling, `""` escape support, and header-keyed row extraction.
+RFC-4180 compliant CSV and TSV parsing and formatting with quote handling, `""` escape support, custom delimiters (`,`, `;`, `\t`, `|`), and header-keyed row extraction.
 
 ```rust
 import std/csv;
 ```
 
+## Quick Reference
+
 | Function | Signature | Description |
 | --- | --- | --- |
 | `csv::parse_line` | `(string, string) -> Slice[string]` | Parse a single delimited line into fields, respecting quotes |
-| `csv::format_row` | `(Slice[string], string) -> string` | Format a slice of fields into a delimited row with automatic escaping |
+| `csv::format_row` | `(Slice[string], string) -> string` | Format fields into a delimited row with automatic escaping |
 | `csv::parse_with_headers` | `(string, string) -> Slice[Map[string, string]]` | Parse CSV content using the first row as header keys |
 
-## Example
+---
+
+## Line-by-Line Parsing (`csv::parse_line`)
+
+Use `csv::parse_line(line, delimiter)` inside `fs::each_line` for $O(1)$-memory streaming of large CSV/TSV files. Unlike `str::split`, it properly handles quoted commas and escaped quotes:
+
+```rust
+let fields = csv::parse_line("\"Ada, Lovelace\",42,\"London\"", ",");
+// fields[0] == "Ada, Lovelace", fields[1] == "42"
+```
+
+## Header-Keyed Parsing (`csv::parse_with_headers`)
+
+For small-to-medium CSV files where accessing columns by header name is clearer than numeric indices:
+
+```rust
+let rows = csv::parse_with_headers(raw_csv, ",");
+for row in rows {
+    let name = map::get_or(row, "name", "");
+}
+```
+
+## Formatting Output Rows (`csv::format_row`)
+
+Automatically quotes any field containing the delimiter, quotes, or newlines:
+
+```rust
+let line = csv::format_row(["Ada, Lovelace", "engineer"], ",");
+// "\"Ada, Lovelace\",engineer"
+```
+
+---
+
+## Putting It Together
 
 ```rust
 import std/csv;
@@ -29,6 +64,6 @@ fn main() {
     }
 
     let fields = csv::parse_line("\"hello, world\",42", ",");
-    println("First field: " + fields[0]);
+    println("First field: ${fields[0]}");
 }
 ```

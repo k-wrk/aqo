@@ -182,7 +182,8 @@ impl<'a> RsCodegen<'a> {
 
     fn emit_struct_decl(&mut self, name: &str) {
         let info = &self.checked.structs[name];
-        self.line("#[derive(Clone, Debug, PartialEq)]");
+        self.line("#[derive(Clone, Debug, PartialEq, aqo_rt::serde::Serialize, aqo_rt::serde::Deserialize)]");
+        self.line("#[serde(crate = \"aqo_rt::serde\")]");
         self.line(&format!("struct {} {{", rs_ident(name)));
         self.indent += 1;
         for (fname, fty) in &info.fields {
@@ -194,7 +195,8 @@ impl<'a> RsCodegen<'a> {
 
     fn emit_union_decl(&mut self, name: &str) {
         let info = &self.checked.unions[name];
-        self.line("#[derive(Clone, Debug, PartialEq)]");
+        self.line("#[derive(Clone, Debug, PartialEq, aqo_rt::serde::Serialize, aqo_rt::serde::Deserialize)]");
+        self.line("#[serde(crate = \"aqo_rt::serde\")]");
         self.line(&format!("enum {} {{", rs_ident(name)));
         self.indent += 1;
         for v in &info.variants {
@@ -650,15 +652,23 @@ impl<'a> RsCodegen<'a> {
             "json::stringify_string"
             | "json::stringify_map"
             | "json::stringify_slice"
-            | "json::parse_array" => {
+            | "json::parse_array"
+            | "json::keys"
+            | "json::decode" => {
                 let fn_name = callee.strip_prefix("json::").unwrap();
                 format!("aqo_rt::json::{}({})", fn_name, self.emit_expr(&args[0]))
+            }
+            "json::encode" | "json::encode_pretty" => {
+                let fn_name = callee.strip_prefix("json::").unwrap();
+                format!("aqo_rt::json::{}(&({}))", fn_name, self.emit_expr(&args[0]))
             }
             "json::get_string"
             | "json::get_int"
             | "json::get_float"
             | "json::get_bool"
-            | "json::get_path" => {
+            | "json::get_path"
+            | "json::get_array"
+            | "json::merge" => {
                 let a = self.emit_expr(&args[0]);
                 let b = self.emit_expr(&args[1]);
                 let fn_name = callee.strip_prefix("json::").unwrap();

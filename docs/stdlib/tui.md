@@ -15,6 +15,12 @@ import std/tui;
 | `tui::fg_hex` / `tui::bg_hex` | `(string, string) -> string` | 24-bit TrueColor (e.g. `"#D99B43"`) |
 | `tui::badge` | `(string, string) -> string` | Highlighted pill badge |
 
+All styling helpers take the text string first, so they compose naturally with `|>`:
+
+```rust
+let heading = "ETL Mission Control" |> tui::bold() |> tui::fg_hex("#D99B43");
+```
+
 ## Layout & Panels (Ratatui)
 
 | Function | Signature | Description |
@@ -48,7 +54,9 @@ import std/tui;
 | `tui::enter_alt_screen` / `leave_alt_screen` | `() -> unit` | Alternate screen buffer |
 | `tui::hide_cursor` / `show_cursor` / `clear` | `() -> unit` | Cursor visibility and screen clear |
 
-## Example
+---
+
+## Putting It Together
 
 ```rust
 import std/tui;

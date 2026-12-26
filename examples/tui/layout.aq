@@ -1,0 +1,30 @@
+import std/tui;
+
+fn main() {
+    let header = tui::badge("AQO ETL", "amber") + "  " + tui::spinner(0) + " Processing batch...";
+
+    let tbl = tui::table(
+        ["Stage", "Rows", "Duration"],
+        [
+            ["extract",   "12,400", "4ms"],
+            ["transform", "12,400", "9ms"],
+            ["load",      "12,397", "5ms"],
+        ],
+    );
+
+    let left  = tui::panel("Stages", tbl, 38);
+    let right = tui::panel(
+        "Summary",
+        tui::vstack(
+            tui::markdown("# Batch #42\n- Valid: 12,397\n- DLQ: 3"),
+            tui::progress_bar(85, 100, 22),
+            1,
+        ),
+        32,
+    );
+
+    let screen = tui::vstack(header, tui::hstack(left, right, 2), 1);
+    println("");
+    println(screen);
+    println("");
+}

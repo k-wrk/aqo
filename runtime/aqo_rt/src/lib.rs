@@ -21,6 +21,8 @@ pub mod tui;
 #[cfg(feature = "xlsx")]
 pub mod xlsx;
 
+pub use serde;
+
 pub type AqoInt = i64;
 pub type AqoFloat = f64;
 pub type AqoBool = bool;
@@ -30,6 +32,26 @@ pub type AqoSlice<T> = Vec<T>;
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct AqoMap<V> {
     entries: Vec<(String, V)>,
+}
+
+impl<V: serde::Serialize> serde::Serialize for AqoMap<V> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(Some(self.entries.len()))?;
+        for (k, v) in &self.entries {
+            map.serialize_entry(k, v)?;
+        }
+        map.end()
+    }
+}
+
+impl<'de, V: serde::Deserialize<'de>> serde::Deserialize<'de> for AqoMap<V> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let map: std::collections::BTreeMap<String, V> = serde::Deserialize::deserialize(deserializer)?;
+        Ok(Self {
+            entries: map.into_iter().collect(),
+        })
+    }
 }
 
 impl<V> AqoMap<V> {
@@ -650,6 +672,51 @@ pub mod json {
 
     pub fn stringify_slice(xs: Vec<String>) -> String {
         serde_json::to_string(&xs).unwrap_or_else(|_| "[]".to_string())
+    }
+
+    pub fn encode<T: serde::Serialize>(val: &T) -> String {
+        serde_json::to_string(val).unwrap_or_else(|_| "null".to_string())
+    }
+
+    pub fn encode_pretty<T: serde::Serialize>(val: &T) -> String {
+        serde_json::to_string_pretty(val).unwrap_or_else(|_| "null".to_string())
+    }
+
+    pub fn decode<T: serde::de::DeserializeOwned>(json: String) -> Result<T, String> {
+        serde_json::from_str(&json).map_err(|e| e.to_string())
+    }
+
+    pub fn keys(json: String) -> Result<Vec<String>, String> {
+        let val: Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+        let obj = val
+            .as_object()
+            .ok_or_else(|| "expected a JSON object".to_string())?;
+        Ok(obj.keys().cloned().collect())
+    }
+
+    pub fn get_array(json: String, key: String) -> Option<Vec<String>> {
+        let val: Value = serde_json::from_str(&json).ok()?;
+        let arr = val.get(&key)?.as_array()?;
+        let mut out = Vec::with_capacity(arr.len());
+        for item in arr {
+            out.push(serde_json::to_string(item).ok()?);
+        }
+        Some(out)
+    }
+
+    pub fn merge(a: String, b: String) -> Result<String, String> {
+        let mut va: Value = serde_json::from_str(&a).map_err(|e| e.to_string())?;
+        let vb: Value = serde_json::from_str(&b).map_err(|e| e.to_string())?;
+        let obj_a = va
+            .as_object_mut()
+            .ok_or_else(|| "first argument to json::merge must be a JSON object".to_string())?;
+        let obj_b = vb
+            .as_object()
+            .ok_or_else(|| "second argument to json::merge must be a JSON object".to_string())?;
+        for (k, v) in obj_b {
+            obj_a.insert(k.clone(), v.clone());
+        }
+        serde_json::to_string(&va).map_err(|e| e.to_string())
     }
 }
 

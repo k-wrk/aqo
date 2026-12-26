@@ -1,19 +1,35 @@
 # `std/xlsx`
 
-Read Excel workbooks (`.xlsx`, `.xls`, `.ods`) and extract worksheet rows as JSON objects using the header row as keys.
+Read Excel and OpenDocument workbooks (`.xlsx`, `.xls`, `.ods`) and extract worksheet rows as JSON object strings using the header row as keys.
 
-> **On-demand feature:** `std/xlsx` is compiled on-demand via the `xlsx` Cargo feature in `runtime/aqo_rt` only when imported.
+!!! note "On-demand feature"
+    `std/xlsx` is compiled on-demand via the `xlsx` Cargo feature in `runtime/aqo_rt` only when imported.
 
 ```rust
 import std/xlsx;
 ```
 
+## Quick Reference
+
 | Function | Signature | Description |
 | --- | --- | --- |
-| `xlsx::sheet_names` | `(string) -> Result[Slice[string], string]` | List all worksheet names in the workbook at `path` |
-| `xlsx::read_sheet_json` | `(string, string) -> Result[Slice[string], string]` | Read rows from `sheet_name` in `path` as JSON object strings (first row used as keys) |
+| `xlsx::sheet_names` | `(string) -> Result[Slice[string], string]` | List all worksheet names in the workbook |
+| `xlsx::read_sheet_json` | `(string, string) -> Result[Slice[string], string]` | Read rows from `sheet_name` as JSON object strings |
 
-## Example
+---
+
+## Inspecting Sheets & Extracting Rows
+
+Combine `std/xlsx` with `std/json` to extract typed fields from business spreadsheets:
+
+```rust
+let sheets = xlsx::sheet_names("report.xlsx")?;
+let rows   = xlsx::read_sheet_json("report.xlsx", "Sales")?;
+```
+
+---
+
+## Putting It Together
 
 ```rust
 import std/xlsx;
@@ -22,7 +38,7 @@ import std/json;
 fn main() -> Result[unit, string] {
     let sheets = xlsx::sheet_names("report.xlsx")?;
     for name in sheets {
-        println("Sheet: " + name);
+        println("Sheet: ${name}");
     }
 
     let rows = xlsx::read_sheet_json("report.xlsx", "Sales")?;

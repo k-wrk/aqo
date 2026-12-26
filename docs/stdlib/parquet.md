@@ -1,18 +1,25 @@
 # `std/parquet`
 
-Read Apache Parquet files and stream records as JSON object strings for analytical ETL pipelines.
+Read Apache Parquet columnar files and extract records as JSON object strings for analytical ETL pipelines.
 
-> **On-demand feature:** `std/parquet` is compiled on-demand via the `parquet` Cargo feature in `runtime/aqo_rt` only when imported.
+!!! note "On-demand feature"
+    `std/parquet` is compiled on-demand via the `parquet` Cargo feature in `runtime/aqo_rt` only when imported.
 
 ```rust
 import std/parquet;
 ```
 
+## Quick Reference
+
 | Function | Signature | Description |
 | --- | --- | --- |
-| `parquet::read_json` | `(string) -> Result[Slice[string], string]` | Read all rows from the Parquet file at `path` as JSON object strings |
+| `parquet::read_json` | `(string) -> Result[Slice[string], string]` | Read all rows from a Parquet file as JSON object strings |
 
-## Example
+---
+
+## Reading Parquet with `std/json`
+
+Each returned element is a JSON object string keyed by column name, ready to be queried with `json::get_string`, `json::get_int`, or `json::get_float`:
 
 ```rust
 import std/parquet;

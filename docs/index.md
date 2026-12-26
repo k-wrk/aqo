@@ -9,14 +9,14 @@ hide:
     <img src="assets/logo-dark.png" alt="Aqo Logo" class="aqo-hero__logo" />
   </div>
   <div class="aqo-hero-split__content">
-    <div class="aqo-version-pill">v0.2.0 · Alpha — Active Development</div>
+    <div class="aqo-version-pill">v0.2.1 · Alpha — Active Development</div>
     <h1 class="aqo-hero__headline">
       <strong>Aqo</strong> is a <strong>minimalist</strong>, <strong>explicit</strong> language for
       <strong>ETL</strong> and <strong>fast native CLIs</strong>.
     </h1>
     <div class="aqo-hero__actions">
-      <a href="guide/basic-types/" class="aqo-btn aqo-btn--primary">Get Started</a>
-      <a href="install/" class="aqo-btn aqo-btn--secondary">Install</a>
+      <a href="book/title-page/" class="aqo-btn aqo-btn--primary">Read the Book</a>
+      <a href="book/ch01-01-installation/" class="aqo-btn aqo-btn--secondary">Install</a>
     </div>
   </div>
 </section>
@@ -170,8 +170,8 @@ aqo fmt pipeline.aq
     LLM-friendly docs.
   </p>
   <div class="aqo-hero__actions">
-    <a href="guide/basic-types/" class="aqo-btn aqo-btn--primary">Read the Guide</a>
-    <a href="guide/etl-walkthrough/" class="aqo-btn aqo-btn--secondary">ETL Walkthrough</a>
+    <a href="book/title-page/" class="aqo-btn aqo-btn--primary">Read the Book</a>
+    <a href="book/ch02-00-etl-project/" class="aqo-btn aqo-btn--secondary">ETL Project</a>
     <a href="llms-guide/" class="aqo-btn aqo-btn--secondary">LLMs Guide</a>
   </div>
 </section>

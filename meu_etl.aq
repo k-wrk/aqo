@@ -1,0 +1,66 @@
+import std/json;
+import std/runner;
+import std/slice;
+
+union RecordCheck {
+    Valid { id: string, amount: int },
+    Rejected { raw: string, reason: string },
+}
+
+fn validate(raw: string) -> RecordCheck {
+    if !json::is_valid(raw) {
+        return RecordCheck::Rejected { raw: raw, reason: "invalid JSON" };
+    }
+    let id_opt = json::get_string(raw, "id");
+    if !opt::is_some(id_opt) {
+        return RecordCheck::Rejected { raw: raw, reason: "missing id" };
+    }
+    let amt_opt = json::get_int(raw, "amount");
+    if !opt::is_some(amt_opt) {
+        return RecordCheck::Rejected { raw: raw, reason: "missing amount" };
+    }
+    let id = opt::unwrap_or(id_opt, "");
+    let amount = opt::unwrap_or(amt_opt, 0);
+    if amount <= 0 {
+        return RecordCheck::Rejected { raw: raw, reason: "non-positive amount" };
+    }
+    return RecordCheck::Valid { id: id, amount: amount };
+}
+
+fn main() {
+    let records = [
+        "{\"id\":\"ord-1\",\"amount\":120}",
+        "{\"id\":\"ord-2\",\"amount\":-5}",
+        "{\"id\":\"ord-3\",\"amount\":300}",
+    ];
+
+    let batch = match runner::sample_limit() {
+        Some(n) => slice::take(records, n),
+        None => records,
+    };
+
+    let valid_count = 0;
+    let rejected_count = 0;
+
+    for raw in batch {
+        match validate(raw) {
+            RecordCheck::Valid { id, amount } => {
+                valid_count = valid_count + 1;
+                if !runner::is_headless() {
+                    println("[ok] ${id}: ${amount}");
+                }
+            },
+            RecordCheck::Rejected { raw, reason } => {
+                rejected_count = rejected_count + 1;
+                let _ = runner::dlq_write(raw);
+                if !runner::is_headless() {
+                    println("[dlq] ${reason}");
+                }
+            },
+        }
+    }
+
+    if !runner::is_headless() {
+        println("done: valid=${valid_count} rejected=${rejected_count} dry_run=${runner::is_dry_run()}");
+    }
+}

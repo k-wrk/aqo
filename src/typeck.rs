@@ -1110,7 +1110,7 @@ impl TypeChecker {
                     span,
                 );
             }
-            "json::parse_array" => {
+            "json::parse_array" | "json::keys" => {
                 let s_str = Type::Slice(Box::new(Type::String));
                 self.result_types.insert((s_str.clone(), Type::String));
                 return self.check_fixed_call(
@@ -1120,6 +1120,60 @@ impl TypeChecker {
                     Type::Result(Box::new(s_str), Box::new(Type::String)),
                     span,
                 );
+            }
+            "json::get_array" => {
+                let s_str = Type::Slice(Box::new(Type::String));
+                self.option_types.insert(s_str.clone());
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Option(Box::new(s_str)),
+                    span,
+                );
+            }
+            "json::merge" => {
+                self.result_types.insert((Type::String, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(Type::String), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "json::encode" | "json::encode_pretty" => {
+                if args.len() != 1 {
+                    return Err(Diagnostic::new(format!("{} expects 1 argument", callee), span));
+                }
+                let _ = self.check_expr(&args[0], None)?;
+                return Ok(Type::String);
+            }
+            "json::decode" => {
+                if args.len() != 1 {
+                    return Err(Diagnostic::new("json::decode expects 1 argument", span));
+                }
+                let arg_ty = self.check_expr(&args[0], Some(&Type::String))?;
+                if arg_ty != Type::String {
+                    return Err(Diagnostic::new(
+                        format!("json::decode expects string, found {}", arg_ty),
+                        span,
+                    ));
+                }
+                if let Some(Type::Result(ok_ty, err_ty)) = expected {
+                    if **err_ty != Type::String {
+                        return Err(Diagnostic::new(
+                            format!("json::decode returns Result[T, string], found err type {}", err_ty),
+                            span,
+                        ));
+                    }
+                    self.result_types.insert(((**ok_ty).clone(), Type::String));
+                    return Ok(Type::Result(ok_ty.clone(), Box::new(Type::String)));
+                }
+                return Err(Diagnostic::new(
+                    "cannot infer target type of json::decode(); add a type annotation like `let res: Result[MyStruct, string] = json::decode(s);`",
+                    span,
+                ));
             }
             // std/tui
             "tui::bold" | "tui::dim" | "tui::italic" | "tui::underline" | "tui::box_rounded" => {

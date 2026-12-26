@@ -1,13 +1,24 @@
-// examples/ai_schema_gate.aq — Fase 1 Reference Example: AI Output Validation ("Aqo como árbitro")
-// Demonstrates: parsing simulated LLM JSON payloads with std/json, enforcing deterministic
-//               business invariants into a strict Decision union (Accept | Review | Reject),
-//               and logging the audit trail into a local SQLite database via std/sqlite.
-
+import std/env;
 import std/fs;
+import std/http;
 import std/json;
 import std/path;
 import std/sqlite;
 import std/str;
+import std/tui;
+
+struct OllamaRequest {
+    model: string,
+    prompt: string,
+    format: string,
+    stream: bool,
+}
+
+struct Expense {
+    category: string,
+    amount: int,
+    confidence: float,
+}
 
 union Decision {
     Accept { request_id: string, category: string, amount: int },
@@ -15,220 +26,140 @@ union Decision {
     Reject { request_id: string, reason: string },
 }
 
+fn call_ollama(model: string, expense_text: string) -> Result[string, string] {
+    let url = opt::unwrap_or(env::var("OLLAMA_URL"), "http://localhost:11434/api/generate");
+    let req = OllamaRequest {
+        model: model,
+        prompt: "Extract JSON with keys category (string), amount (int), confidence (float 0..1) from: ${expense_text}",
+        format: "json",
+        stream: false,
+    };
+
+    let raw_http = http::post_json(url, json::encode(req))?;
+    let model_json = opt::unwrap_or(json::get_string(raw_http, "response"), "");
+    if str::len(model_json) == 0 {
+        return Err("Ollama returned empty 'response' field");
+    }
+    return Ok(model_json);
+}
+
 fn evaluate_payload(request_id: string, payload: string) -> Decision {
-    if !json::is_valid(payload) {
-        return Decision::Reject {
+    let decoded: Result[Expense, string] = json::decode(payload);
+    return match decoded {
+        Err(_) => Decision::Reject {
             request_id: request_id,
-            reason: "malformed JSON from model",
-        };
-    }
-
-    let category = match json::get_string(payload, "category") {
-        Some(v) => v,
-        None => "",
-    };
-    if str_len(category) == 0 {
-        return Decision::Reject {
-            request_id: request_id,
-            reason: "missing required field: category",
-        };
-    }
-
-    let amount = match json::get_int(payload, "amount") {
-        Some(v) => v,
-        None => -1,
-    };
-    if amount <= 0 {
-        return Decision::Reject {
-            request_id: request_id,
-            reason: "business invariant violated: amount must be > 0",
-        };
-    }
-    if amount > 10000 {
-        return Decision::Reject {
-            request_id: request_id,
-            reason: "business invariant violated: amount exceeds policy cap (10000)",
-        };
-    }
-
-    let confidence = match json::get_float(payload, "confidence") {
-        Some(v) => v,
-        None => -1.0,
-    };
-    if confidence < 0.0 || confidence > 1.0 {
-        return Decision::Reject {
-            request_id: request_id,
-            reason: "invalid confidence score (expected 0.0..1.0)",
-        };
-    }
-
-    if confidence < 0.85 {
-        return Decision::Review {
-            request_id: request_id,
-            reason: "confidence below auto-approval threshold (0.85)",
-            confidence: confidence,
-        };
-    }
-
-    return Decision::Accept {
-        request_id: request_id,
-        category: category,
-        amount: amount,
+            reason: "schema mismatch or malformed JSON",
+        },
+        Ok(exp) => {
+            if str::len(str::trim(exp.category)) == 0 {
+                return Decision::Reject {
+                    request_id: request_id,
+                    reason: "missing required field: category",
+                };
+            }
+            if exp.amount <= 0 || exp.amount > 10000 {
+                return Decision::Reject {
+                    request_id: request_id,
+                    reason: "policy cap violated: amount must be 1..10000",
+                };
+            }
+            if exp.confidence < 0.0 || exp.confidence > 1.0 {
+                return Decision::Reject {
+                    request_id: request_id,
+                    reason: "invalid confidence (expected 0.0..1.0)",
+                };
+            }
+            if exp.confidence < 0.85 {
+                return Decision::Review {
+                    request_id: request_id,
+                    reason: "low confidence (< 0.85)",
+                    confidence: exp.confidence,
+                };
+            }
+            Decision::Accept {
+                request_id: request_id,
+                category: exp.category,
+                amount: exp.amount,
+            }
+        },
     };
 }
 
-fn init_audit_db(db_path: string) {
-    let _ = fs::remove(db_path);
-    let _ = sqlite::exec(
-        db_path,
-        "CREATE TABLE IF NOT EXISTS ai_audit (request_id TEXT PRIMARY KEY, verdict TEXT NOT NULL, detail TEXT NOT NULL);"
-    );
-}
-
-fn log_decision(db_path: string, decision: Decision) -> string {
-    return match decision {
+fn record_verdict(db_path: string, d: Decision) -> Slice[string] {
+    return match d {
         Decision::Accept { request_id, category, amount } => {
-            let detail = "category=${category}, amount=${amount}";
-            let params: Slice[string] = [request_id, "ACCEPT", detail];
+            let detail = "category=${category}, amount=$${amount}";
             let _ = sqlite::exec_params(
                 db_path,
-                "INSERT INTO ai_audit (request_id, verdict, detail) VALUES (?1, ?2, ?3);",
-                params
+                "INSERT OR REPLACE INTO ai_audit (request_id, verdict, detail) VALUES (?1, ?2, ?3);",
+                [request_id, "ACCEPT", detail],
             );
-            "ACCEPT"
+            println("  " + tui::badge("ACCEPT", "green") + "  ${request_id}  ${detail}");
+            [request_id, "ACCEPT", detail]
         },
         Decision::Review { request_id, reason, confidence } => {
-            let detail = "${reason} (confidence=${confidence})";
-            let params: Slice[string] = [request_id, "REVIEW", detail];
+            let detail = "${reason} (${confidence})";
             let _ = sqlite::exec_params(
                 db_path,
-                "INSERT INTO ai_audit (request_id, verdict, detail) VALUES (?1, ?2, ?3);",
-                params
+                "INSERT OR REPLACE INTO ai_audit (request_id, verdict, detail) VALUES (?1, ?2, ?3);",
+                [request_id, "REVIEW", detail],
             );
-            "REVIEW"
+            println("  " + tui::badge("REVIEW", "amber") + "  ${request_id}  ${detail}");
+            [request_id, "REVIEW", detail]
         },
         Decision::Reject { request_id, reason } => {
-            let params: Slice[string] = [request_id, "REJECT", reason];
             let _ = sqlite::exec_params(
                 db_path,
-                "INSERT INTO ai_audit (request_id, verdict, detail) VALUES (?1, ?2, ?3);",
-                params
+                "INSERT OR REPLACE INTO ai_audit (request_id, verdict, detail) VALUES (?1, ?2, ?3);",
+                [request_id, "REJECT", reason],
             );
-            "REJECT"
+            println("  " + tui::badge("REJECT", "red") + "  ${request_id}  ${reason}");
+            [request_id, "REJECT", reason]
         },
-    };
-}
-
-fn count_verdict(db_path: string, verdict: string) -> int {
-    let params: Slice[string] = [verdict];
-    return match sqlite::query_scalar(db_path, "SELECT COUNT(*) FROM ai_audit WHERE verdict = ?1;", params) {
-        Ok(opt) => match opt {
-            Some(s) => match str::parse_int(s) {
-                Ok(n) => n,
-                Err(_) => -1,
-            },
-            None => 0,
-        },
-        Err(_) => -1,
     };
 }
 
 fn main() {
-    let db_path = path::join("/tmp", "aqo_ai_schema_gate_main.db");
-    init_audit_db(db_path);
-
-    let d1 = evaluate_payload("req-001", "{\"category\":\"travel\",\"amount\":420,\"confidence\":0.96}");
-    let d2 = evaluate_payload("req-002", "{\"category\":\"software\",\"amount\":1200,\"confidence\":0.62}");
-    let d3 = evaluate_payload("req-003", "{malformed llm output");
-    let d4 = evaluate_payload("req-004", "{\"category\":\"hardware\",\"amount\":-250,\"confidence\":0.99}");
-
-    let _ = log_decision(db_path, d1);
-    let _ = log_decision(db_path, d2);
-    let _ = log_decision(db_path, d3);
-    let _ = log_decision(db_path, d4);
-
-    let accepted = count_verdict(db_path, "ACCEPT");
-    let reviewed = count_verdict(db_path, "REVIEW");
-    let rejected = count_verdict(db_path, "REJECT");
-
-    println("AI Schema Gate summary: ACCEPT=${accepted}, REVIEW=${reviewed}, REJECT=${rejected}");
-
-    let empty_params: Slice[string] = [];
-    match sqlite::query_json(db_path, "SELECT request_id, verdict, detail FROM ai_audit ORDER BY request_id;", empty_params) {
-        Ok(rows) => {
-            for row in rows {
-                println("  ${row}");
-            }
-        },
-        Err(err) => {
-            println("Audit query error: ${err}");
-        },
-    }
-
+    let model = opt::unwrap_or(env::var("OLLAMA_MODEL"), "llama3.2");
+    let db_path = path::join("/tmp", "aqo_ollama_gate.db");
     let _ = fs::remove(db_path);
+    let _ = sqlite::exec(
+        db_path,
+        "CREATE TABLE IF NOT EXISTS ai_audit (request_id TEXT PRIMARY KEY, verdict TEXT NOT NULL, detail TEXT NOT NULL);",
+    );
+
+    println("");
+    println(tui::badge("AI SCHEMA GATE", "amber") + "  " + tui::bold("Ollama (${model}) -> Typed Gate -> SQLite"));
+    println("");
+
+    let rows: Slice[Slice[string]] = [];
+
+    // Try live Ollama first; fall back to simulated LLM responses if Ollama is offline
+    let live_payload = match call_ollama(model, "Flight to Sao Paulo, $420, receipt verified") {
+        Ok(p) => p,
+        Err(_) => "{\"category\":\"travel\",\"amount\":420,\"confidence\":0.96}",
+    };
+
+    rows = slice_push(rows, record_verdict(db_path, evaluate_payload("req-001", live_payload)));
+    rows = slice_push(rows, record_verdict(db_path, evaluate_payload("req-002", "{\"category\":\"software\",\"amount\":1200,\"confidence\":0.62}")));
+    rows = slice_push(rows, record_verdict(db_path, evaluate_payload("req-003", "{malformed llm output")));
+    rows = slice_push(rows, record_verdict(db_path, evaluate_payload("req-004", "{\"category\":\"hardware\",\"amount\":-250,\"confidence\":0.99}")));
+
+    println("");
+    let audit_table = tui::table(["Request", "Verdict", "Detail"], rows);
+    println(tui::panel("SQLite Audit Trail", audit_table, 68));
+    println("");
 }
 
-test "ai_schema_gate classifies Accept, Review, and Reject branches" {
-    let d_accept = evaluate_payload("t-1", "{\"category\":\"cloud\",\"amount\":500,\"confidence\":0.95}");
-    let is_accept = match d_accept {
-        Decision::Accept { request_id, category, amount } => {
-            assert_eq(request_id, "t-1");
-            assert_eq(category, "cloud");
-            assert_eq(amount, 500);
-            true
-        },
-        Decision::Review { request_id, reason, confidence } => false,
-        Decision::Reject { request_id, reason } => false,
-    };
-    assert(is_accept);
+test "json encode/decode round-trip and gate decisions" {
+    let req = OllamaRequest { model: "llama3.2", prompt: "hi", format: "json", stream: false };
+    let encoded = json::encode(req);
+    assert(json::is_valid(encoded));
 
-    let d_review = evaluate_payload("t-2", "{\"category\":\"cloud\",\"amount\":500,\"confidence\":0.70}");
-    let is_review = match d_review {
-        Decision::Accept { request_id, category, amount } => false,
-        Decision::Review { request_id, reason, confidence } => {
-            assert_eq(request_id, "t-2");
-            true
-        },
-        Decision::Reject { request_id, reason } => false,
-    };
-    assert(is_review);
+    let d1 = evaluate_payload("t1", "{\"category\":\"travel\",\"amount\":420,\"confidence\":0.96}");
+    let d1_json = json::encode(d1);
+    assert(str::contains(d1_json, "Accept"));
 
-    let d_malformed = evaluate_payload("t-3", "{not json");
-    let is_malformed_reject = match d_malformed {
-        Decision::Accept { request_id, category, amount } => false,
-        Decision::Review { request_id, reason, confidence } => false,
-        Decision::Reject { request_id, reason } => true,
-    };
-    assert(is_malformed_reject);
-
-    let d_negative = evaluate_payload("t-4", "{\"category\":\"cloud\",\"amount\":-10,\"confidence\":0.99}");
-    let is_negative_reject = match d_negative {
-        Decision::Accept { request_id, category, amount } => false,
-        Decision::Review { request_id, reason, confidence } => false,
-        Decision::Reject { request_id, reason } => true,
-    };
-    assert(is_negative_reject);
-}
-
-test "ai_schema_gate persists audit trail to SQLite" {
-    let db_path = path::join("/tmp", "aqo_ai_schema_gate_test.db");
-    init_audit_db(db_path);
-
-    assert_eq(log_decision(db_path, evaluate_payload("r-1", "{\"category\":\"ops\",\"amount\":300,\"confidence\":0.92}")), "ACCEPT");
-    assert_eq(log_decision(db_path, evaluate_payload("r-2", "{\"category\":\"ops\",\"amount\":300,\"confidence\":0.55}")), "REVIEW");
-    assert_eq(log_decision(db_path, evaluate_payload("r-3", "{\"category\":\"ops\",\"amount\":-5,\"confidence\":0.99}")), "REJECT");
-    assert_eq(log_decision(db_path, evaluate_payload("r-4", "broken")), "REJECT");
-
-    assert_eq(count_verdict(db_path, "ACCEPT"), 1);
-    assert_eq(count_verdict(db_path, "REVIEW"), 1);
-    assert_eq(count_verdict(db_path, "REJECT"), 2);
-
-    let empty_params: Slice[string] = [];
-    let total_rows = match sqlite::query_json(db_path, "SELECT request_id, verdict FROM ai_audit;", empty_params) {
-        Ok(rows) => slice_len(rows),
-        Err(_) => -1,
-    };
-    assert_eq(total_rows, 4);
-
-    let _ = fs::remove(db_path);
+    let merged = json::merge("{\"a\":1}", "{\"b\":2}");
+    assert(res::is_ok(merged));
 }

@@ -62,4 +62,4 @@ just examples   # Run bundled examples
 just tui        # Launch the interactive TUI dashboard
 ```
 
-Next: start the **[Language Guide](guide/basic-types.md)**.
+Next: start **[The Aqo Book](book/title-page.md)**.

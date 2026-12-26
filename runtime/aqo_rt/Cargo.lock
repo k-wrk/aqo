@@ -70,7 +70,7 @@ dependencies = [
 
 [[package]]
 name = "aqo_rt"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "calamine",
  "csv",
@@ -83,6 +83,7 @@ dependencies = [
  "postgres",
  "rusqlite",
  "rust-s3",
+ "serde",
  "serde_json",
  "ureq",
  "zstd",

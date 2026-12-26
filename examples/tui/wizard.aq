@@ -1,0 +1,24 @@
+import std/tui;
+
+fn main() {
+    println("");
+    let env_options = ["staging", "production", "local-sqlite"];
+    let idx = tui::select("Select target environment:", env_options);
+    let target = env_options[idx];
+
+    let batch_tag = tui::input("Batch tag:", "2026-12-26");
+
+    let summary = tui::panel(
+        "Confirm Run",
+        "Target: ${target}\nBatch:  ${batch_tag}",
+        34,
+    );
+    println(summary);
+
+    if tui::confirm("Start pipeline now?") {
+        println(tui::badge("STARTED", "green") + " Running ${batch_tag} on ${target}...");
+    } else {
+        println(tui::badge("CANCELLED", "amber") + " Aborted by user.");
+    }
+    println("");
+}

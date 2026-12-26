@@ -1,0 +1,20 @@
+import std/tui;
+
+fn main() {
+    let heading = "Aqo ETL Pipeline"
+        |> tui::bold()
+        |> tui::fg_hex("#D99B43");
+
+    let subtitle = "v0.2.0 • Single Native Binary"
+        |> tui::dim()
+        |> tui::italic();
+
+    let ok_badge  = tui::badge("OK", "green");
+    let dlq_badge = tui::badge("DLQ: 3", "red");
+
+    println("");
+    println("${heading}  ${ok_badge} ${dlq_badge}");
+    println(subtitle);
+    println("Docs: " + tui::underline(tui::fg("https://aqo.dev", "cyan")));
+    println("");
+}
