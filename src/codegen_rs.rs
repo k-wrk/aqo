@@ -648,6 +648,46 @@ impl<'a> RsCodegen<'a> {
                 format!("aqo_rt::sqlite::query_scalar({}, {}, {})", a, b, c)
             }
             // std/json
+            "csv::decode" | "csv::encode" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                let fn_name = callee.strip_prefix("csv::").unwrap();
+                format!("aqo_rt::csv::{}({}, {})", fn_name, a, b)
+            }
+            "csv::stream_file" => {
+                let path = self.emit_expr(&args[0]);
+                let sep = self.emit_expr(&args[1]);
+                let ExprKind::Lambda { params, body } = &args[2].kind else { unreachable!() };
+                let res = self.fresh_tmp("csvres");
+                self.line(&format!(
+                    "let {} = aqo_rt::csv::stream_file({}, {}, |mut {}: aqo_rt::AqoMap<String>| {{",
+                    res,
+                    path,
+                    sep,
+                    rs_ident(&params[0])
+                ));
+                self.indent += 1;
+                let _ = self.emit_expr(body);
+                self.indent -= 1;
+                self.line("});");
+                res
+            }
+            "json::stream_ndjson" => {
+                let path = self.emit_expr(&args[0]);
+                let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
+                let res = self.fresh_tmp("ndres");
+                self.line(&format!(
+                    "let {} = aqo_rt::json::stream_ndjson({}, |mut {}: String| {{",
+                    res,
+                    path,
+                    rs_ident(&params[0])
+                ));
+                self.indent += 1;
+                let _ = self.emit_expr(body);
+                self.indent -= 1;
+                self.line("});");
+                res
+            }
             "json::is_valid" => format!("aqo_rt::json::is_valid({})", self.emit_expr(&args[0])),
             "json::stringify_string"
             | "json::stringify_map"
@@ -765,6 +805,45 @@ impl<'a> RsCodegen<'a> {
                 format!("({}).unwrap_or({})", o, d)
             }
             "opt::is_some" => format!("({}).is_some()", self.emit_expr(&args[0])),
+            "opt::map" => {
+                let o = self.emit_expr(&args[0]);
+                let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
+                let p = rs_ident(&params[0]);
+                let tmp = self.fresh_tmp("omap");
+                self.line(&format!("let {} = ({}).map(|mut {}| {{", tmp, o, p));
+                self.indent += 1;
+                let v = self.emit_expr(body);
+                self.line(&v);
+                self.indent -= 1;
+                self.line("});");
+                tmp
+            }
+            "res::map" => {
+                let r = self.emit_expr(&args[0]);
+                let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
+                let p = rs_ident(&params[0]);
+                let tmp = self.fresh_tmp("rmap");
+                self.line(&format!("let {} = ({}).map(|mut {}| {{", tmp, r, p));
+                self.indent += 1;
+                let v = self.emit_expr(body);
+                self.line(&v);
+                self.indent -= 1;
+                self.line("});");
+                tmp
+            }
+            "res::map_err" => {
+                let r = self.emit_expr(&args[0]);
+                let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
+                let p = rs_ident(&params[0]);
+                let tmp = self.fresh_tmp("rmerr");
+                self.line(&format!("let {} = ({}).map_err(|mut {}| {{", tmp, r, p));
+                self.indent += 1;
+                let v = self.emit_expr(body);
+                self.line(&v);
+                self.indent -= 1;
+                self.line("});");
+                tmp
+            }
             "res::unwrap_or" => {
                 let r = self.emit_expr(&args[0]);
                 let d = self.emit_expr(&args[1]);
@@ -802,6 +881,31 @@ impl<'a> RsCodegen<'a> {
             }
             // std/time
             "time::now_unix_ms" => "aqo_rt::time::now_unix_ms()".to_string(),
+            "time::now_iso" => "aqo_rt::time::now_iso()".to_string(),
+            "time::parse_iso" => format!("aqo_rt::time::parse_iso({})", self.emit_expr(&args[0])),
+            "time::format_unix" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                format!("aqo_rt::time::format_unix({}, {})", a, b)
+            }
+            "regex::is_match" | "regex::find" | "regex::find_all" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                let fn_name = callee.strip_prefix("regex::").unwrap();
+                format!("aqo_rt::regex::{}({}, {})", fn_name, a, b)
+            }
+            "regex::replace_all" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                let c = self.emit_expr(&args[2]);
+                format!("aqo_rt::regex::replace_all({}, {}, {})", a, b, c)
+            }
+            "hash::sha256" => format!("aqo_rt::hash::sha256({})", self.emit_expr(&args[0])),
+            "hash::fnv1a" => format!("aqo_rt::hash::fnv1a({})", self.emit_expr(&args[0])),
+            "base64::encode" => format!("aqo_rt::base64::encode({})", self.emit_expr(&args[0])),
+            "base64::decode" => format!("aqo_rt::base64::decode({})", self.emit_expr(&args[0])),
+            "id::ulid" => "aqo_rt::id::ulid()".to_string(),
+            "id::uuid_v4" => "aqo_rt::id::uuid_v4()".to_string(),
             "time::elapsed_ms" => {
                 format!("aqo_rt::time::elapsed_ms({})", self.emit_expr(&args[0]))
             }
@@ -1081,6 +1185,90 @@ impl<'a> RsCodegen<'a> {
                 self.line("}");
                 res_var
             }
+            "slice::sort_by" => {
+                let src = self.emit_expr(&args[0]);
+                let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
+                let res_var = self.fresh_tmp("sort_r");
+                let p = rs_ident(&params[0]);
+                self.line(&format!("let mut {} = {};", res_var, src));
+                self.line(&format!("{}.sort_by_key(|__el| {{ let mut {} = __el.clone();", res_var, p));
+                self.indent += 1;
+                let k = self.emit_expr(body);
+                self.line(&k);
+                self.indent -= 1;
+                self.line("});");
+                res_var
+            }
+            "slice::sort_desc_by" => {
+                let src = self.emit_expr(&args[0]);
+                let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
+                let res_var = self.fresh_tmp("sortd_r");
+                let p = rs_ident(&params[0]);
+                self.line(&format!("let mut {} = {};", res_var, src));
+                self.line(&format!("{}.sort_by_key(|__el| {{ let mut {} = __el.clone();", res_var, p));
+                self.indent += 1;
+                let k = self.emit_expr(body);
+                self.line(&format!("std::cmp::Reverse({})", k));
+                self.indent -= 1;
+                self.line("});");
+                res_var
+            }
+            "slice::min_by" => {
+                let src = self.emit_expr(&args[0]);
+                let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
+                let res_var = self.fresh_tmp("min_r");
+                let p = rs_ident(&params[0]);
+                self.line(&format!("let {} = ({}).into_iter().min_by_key(|__el| {{ let mut {} = __el.clone();", res_var, src, p));
+                self.indent += 1;
+                let k = self.emit_expr(body);
+                self.line(&k);
+                self.indent -= 1;
+                self.line("});");
+                res_var
+            }
+            "slice::max_by" => {
+                let src = self.emit_expr(&args[0]);
+                let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
+                let res_var = self.fresh_tmp("max_r");
+                let p = rs_ident(&params[0]);
+                self.line(&format!("let {} = ({}).into_iter().max_by_key(|__el| {{ let mut {} = __el.clone();", res_var, src, p));
+                self.indent += 1;
+                let k = self.emit_expr(body);
+                self.line(&k);
+                self.indent -= 1;
+                self.line("});");
+                res_var
+            }
+            "slice::avg_by" => {
+                let src = self.emit_expr(&args[0]);
+                let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
+                let sum_var = self.fresh_tmp("avg_s");
+                let cnt_var = self.fresh_tmp("avg_c");
+                let res_var = self.fresh_tmp("avg_r");
+                let p = rs_ident(&params[0]);
+                self.line(&format!("let mut {}: i64 = 0;", sum_var));
+                self.line(&format!("let mut {}: i64 = 0;", cnt_var));
+                self.line(&format!("for mut {} in {} {{", p, src));
+                self.indent += 1;
+                let v = self.emit_expr(body);
+                self.line(&format!("{} += {}; {} += 1;", sum_var, v, cnt_var));
+                self.indent -= 1;
+                self.line("}");
+                self.line(&format!("let {}: f64 = if {} == 0 {{ 0.0 }} else {{ ({} as f64) / ({} as f64) }};", res_var, cnt_var, sum_var, cnt_var));
+                res_var
+            }
+            "slice::sliding" => {
+                let src = self.emit_expr(&args[0]);
+                let sz = self.emit_expr(&args[1]);
+                let res_var = self.fresh_tmp("slid_r");
+                self.line(&format!("let {} = {{ let __s = {}; let __n = ({}) as usize; if __n == 0 || __n > __s.len() {{ Vec::new() }} else {{ __s.windows(__n).map(|w| w.to_vec()).collect::<Vec<_>>() }} }};", res_var, src, sz));
+                res_var
+            }
+            "slice::range" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                format!("(({})..({})).collect::<Vec<i64>>()", a, b)
+            }
             "slice::flat_map" => {
                 let src = self.emit_expr(&args[0]);
                 let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
@@ -1352,7 +1540,12 @@ impl<'a> RsCodegen<'a> {
                 },
             };
 
-            self.line(&format!("{} => {{", pat_str));
+            if let Some(guard) = &arm.guard {
+                let guard_rs = self.emit_expr(guard);
+                self.line(&format!("{} if {} => {{", pat_str, guard_rs));
+            } else {
+                self.line(&format!("{} => {{", pat_str));
+            }
             self.indent += 1;
             if let Some(bind) = extra_bind {
                 self.line(&bind);

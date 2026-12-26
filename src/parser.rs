@@ -861,11 +861,17 @@ impl Parser {
         let mut arms = Vec::new();
         while !self.check(&TokenKind::RBrace) && !self.is_eof() {
             let pattern = self.parse_pattern()?;
+            let guard = if self.eat(&TokenKind::If) {
+                Some(self.parse_expr_no_struct()?)
+            } else {
+                None
+            };
             self.expect(TokenKind::FatArrow)?;
             let body = self.parse_expr()?;
             let arm_span = pattern.span.merge(body.span);
             arms.push(MatchArm {
                 pattern,
+                guard,
                 body,
                 span: arm_span,
             });

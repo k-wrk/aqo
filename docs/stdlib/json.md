@@ -23,6 +23,7 @@ import std/json;
 | `json::keys` | `(string) -> Result[Slice[string], string]` | List all top-level keys of a JSON object |
 | `json::merge` | `(string, string) -> Result[string, string]` | Merge two JSON objects (second overrides matching keys in first) |
 | `json::parse_array` | `(string) -> Result[Slice[string], string]` | Parse a JSON array string into a slice of element strings |
+| `json::stream_ndjson` | `(string, \|string\| -> unit) -> Result[unit, string]` | Stream non-empty JSON lines from an NDJSON file with $O(1)$ memory |
 | `json::stringify_string` | `(string) -> string` | Escape and quote a string as a JSON string literal |
 | `json::stringify_map` | `(Map[string, string]) -> string` | Serialize a string map into a JSON object string |
 | `json::stringify_slice` | `(Slice[string]) -> string` | Serialize a string slice into a JSON array string |

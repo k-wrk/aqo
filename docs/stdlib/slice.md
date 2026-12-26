@@ -32,6 +32,13 @@ import std/slice;
 | `slice::unique_by` | `(Slice[T], \|T\| -> string) -> Slice[T]` | Deduplicate by key |
 | `slice::group_by` | `(Slice[T], \|T\| -> string) -> Map[string, Slice[T]]` | Group by key (`GROUP BY`) |
 | `slice::count_by` | `(Slice[T], \|T\| -> string) -> Map[string, int]` | Frequency count by key |
+| `slice::sort_by` | `(Slice[T], \|T\| -> int) -> Slice[T]` | Sort ascending by integer key |
+| `slice::sort_desc_by` | `(Slice[T], \|T\| -> int) -> Slice[T]` | Sort descending by integer key (Top-N) |
+| `slice::min_by` | `(Slice[T], \|T\| -> int) -> Option[T]` | Element with minimum integer key |
+| `slice::max_by` | `(Slice[T], \|T\| -> int) -> Option[T]` | Element with maximum integer key |
+| `slice::avg_by` | `(Slice[T], \|T\| -> int) -> float` | Average of integer key (`0.0` if empty) |
+| `slice::sliding` | `(Slice[T], int) -> Slice[Slice[T]]` | Sliding windows of length `n` |
+| `slice::range` | `(int, int) -> Slice[int]` | Integer range `[start, end)` |
 
 ---
 

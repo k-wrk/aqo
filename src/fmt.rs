@@ -267,7 +267,11 @@ impl Formatter {
                 for arm in arms {
                     let pat = fmt_pattern(&arm.pattern);
                     let body = self.fmt_expr(&arm.body);
-                    out.push_str(&format!("{}{} => {},\n", pad, pat, body));
+                    if let Some(g) = &arm.guard {
+                        out.push_str(&format!("{}{} if {} => {},\n", pad, pat, self.fmt_expr(g), body));
+                    } else {
+                        out.push_str(&format!("{}{} => {},\n", pad, pat, body));
+                    }
                 }
                 self.indent -= 1;
                 out.push_str(&format!("{}}}", "    ".repeat(self.indent)));

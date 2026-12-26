@@ -97,3 +97,14 @@
 
 - **Fase 2:** `std/harness.aq` (5 travas de IA + `reqwest`/HTTP), suíte de *evals*, Runner CLI (`aqo init`, `--dry-run`, `--sample`, `--headless --json`).
 - **Fase 3:** Runner DAG (`--from`), integração com HelioDB, TUI operacional rica e bindings analíticos (`arrow`/`parquet`/`duckdb`).
+
+
+---
+
+## v0.3.0 — Ergonomia de Dados & Inspirações Scala (Concluída)
+
+- [x] **v0.3.1** **CSV Tipado & Streaming $O(1)$:** `csv::decode`, `csv::encode`, `csv::stream_file`, `json::stream_ndjson`.
+- [x] **v0.3.2** **`std/slice` Analítico & Combinadores `Option`/`Result`:** `slice::sort_by`, `slice::min_by`, `slice::max_by`, `slice::avg_by`, `slice::sliding`, `slice::range`, `opt::map`, `res::map`, `res::map_err`.
+- [x] **v0.3.3** **Datas ISO & Regex:** `time::now_iso`, `time::parse_iso`, `time::format_unix`, e novo módulo `std/regex` (`is_match`, `find`, `find_all`, `replace_all`).
+- [x] **v0.3.4** **Sintaxe da Linguagem (Scala-inspired):** Strings multilinha/raw (`"""..."""`) e Match Guards (`pattern if cond => ...`).
+- [x] **v0.3.5** **Testes & Documentação:** Suíte de testes em `.aq` (`examples/v030_features_test.aq`), atualização da Stdlib, `zensical.toml` e `llms*.txt`.

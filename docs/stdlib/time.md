@@ -12,6 +12,9 @@ import std/time;
 | --- | --- | --- |
 | `time::now_unix_ms` | `() -> int` | Current Unix timestamp in milliseconds |
 | `time::elapsed_ms` | `(int) -> int` | Milliseconds elapsed since `start_ms` |
+| `time::now_iso` | `() -> string` | Current UTC timestamp in ISO-8601 (`YYYY-MM-DDTHH:MM:SSZ`) |
+| `time::parse_iso` | `(string) -> Result[int, string]` | Parse ISO-8601 date/timestamp to Unix milliseconds |
+| `time::format_unix` | `(int, string) -> string` | Format Unix ms using `%Y`, `%m`, `%d`, `%H`, `%M`, `%S` |
 
 ---
 

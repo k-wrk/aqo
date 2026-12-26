@@ -23,8 +23,11 @@ The **Prelude** is automatically imported into every Aqo file. It provides Aqo's
 | `assert_eq` | `(T, T) -> unit` | Fail test if `a != b` |
 | `opt::unwrap_or` | `(Option[T], T) -> T` | Unwrap `Some` or return default |
 | `opt::is_some` | `(Option[T]) -> bool` | `true` if `Some` |
+| `opt::map` | `(Option[T], \|T\| -> U) -> Option[U]` | Transform `Some` value, preserving `None` |
 | `res::unwrap_or` | `(Result[T, E], T) -> T` | Unwrap `Ok` or return default |
 | `res::is_ok` | `(Result[T, E]) -> bool` | `true` if `Ok` |
+| `res::map` | `(Result[T, E], \|T\| -> U) -> Result[U, E]` | Transform `Ok` value, preserving `Err` |
+| `res::map_err` | `(Result[T, E], \|E\| -> F) -> Result[T, F]` | Transform `Err` value, preserving `Ok` |
 
 ---
 

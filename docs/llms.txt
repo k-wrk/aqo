@@ -4,7 +4,7 @@
 
 ## Full Context
 
-- [Full Documentation (llms-full.txt)](./llms-full.txt): Complete Aqo v0.2.1 language reference, standard library, and examples in a single file.
+- [Full Documentation (llms-full.txt)](./llms-full.txt): Complete Aqo v0.3.0 language reference, standard library, and examples in a single file.
 
 ## The Book
 
@@ -48,6 +48,10 @@
 
 - [Prelude](./stdlib/prelude.md)
 - [std/str](./stdlib/str.md)
+- [std/regex](./stdlib/regex.md)
+- [std/hash](./stdlib/hash.md)
+- [std/base64](./stdlib/base64.md)
+- [std/id](./stdlib/id.md)
 - [std/slice](./stdlib/slice.md)
 - [std/map](./stdlib/map.md)
 - [std/fs](./stdlib/fs.md)

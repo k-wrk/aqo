@@ -1110,6 +1110,88 @@ impl TypeChecker {
                     span,
                 );
             }
+            "csv::decode" => {
+                if args.len() != 2 {
+                    return Err(Diagnostic::new("csv::decode expects 2 arguments (content, sep)", span));
+                }
+                let cty = self.check_expr(&args[0], Some(&Type::String))?;
+                let sty = self.check_expr(&args[1], Some(&Type::String))?;
+                if cty != Type::String || sty != Type::String {
+                    return Err(Diagnostic::new("csv::decode expects (string, string)", span));
+                }
+                if let Some(Type::Result(ok_ty, err_ty)) = expected {
+                    if **err_ty != Type::String {
+                        return Err(Diagnostic::new("csv::decode returns Result[Slice[T], string]", span));
+                    }
+                    if matches!(ok_ty.as_ref(), Type::Slice(_)) {
+                        self.result_types.insert(((**ok_ty).clone(), Type::String));
+                        return Ok(Type::Result(ok_ty.clone(), Box::new(Type::String)));
+                    }
+                }
+                return Err(Diagnostic::new(
+                    "cannot infer target type of csv::decode(); add a type annotation like `let rows: Result[Slice[Sale], string] = csv::decode(text, \",\");`",
+                    span,
+                ));
+            }
+            "csv::encode" => {
+                if args.len() != 2 {
+                    return Err(Diagnostic::new("csv::encode expects 2 arguments (rows, sep)", span));
+                }
+                let rty = self.check_expr(&args[0], None)?;
+                if !matches!(rty, Type::Slice(_)) {
+                    return Err(Diagnostic::new(format!("csv::encode expects Slice[T], found {}", rty), args[0].span));
+                }
+                let sty = self.check_expr(&args[1], Some(&Type::String))?;
+                if sty != Type::String {
+                    return Err(Diagnostic::new("csv::encode separator must be 'string'", args[1].span));
+                }
+                self.result_types.insert((Type::String, Type::String));
+                return Ok(Type::Result(Box::new(Type::String), Box::new(Type::String)));
+            }
+            "csv::stream_file" => {
+                if args.len() != 3 {
+                    return Err(Diagnostic::new("csv::stream_file expects 3 arguments (path, sep, |row| body)", span));
+                }
+                let pty = self.check_expr(&args[0], Some(&Type::String))?;
+                let sty = self.check_expr(&args[1], Some(&Type::String))?;
+                if pty != Type::String || sty != Type::String {
+                    return Err(Diagnostic::new("csv::stream_file path and sep must be 'string'", span));
+                }
+                let ExprKind::Lambda { params, body } = &args[2].kind else {
+                    return Err(Diagnostic::new("csv::stream_file expects a lambda |row| { ... }", args[2].span));
+                };
+                if params.len() != 1 {
+                    return Err(Diagnostic::new("csv::stream_file lambda expects 1 parameter |row|", args[2].span));
+                }
+                let row_ty = Type::Map(Box::new(Type::String), Box::new(Type::String));
+                self.push_scope();
+                self.define_var(params[0].clone(), row_ty);
+                self.check_expr(body, None)?;
+                self.pop_scope();
+                self.result_types.insert((Type::Unit, Type::String));
+                return Ok(Type::Result(Box::new(Type::Unit), Box::new(Type::String)));
+            }
+            "json::stream_ndjson" => {
+                if args.len() != 2 {
+                    return Err(Diagnostic::new("json::stream_ndjson expects 2 arguments (path, |line| body)", span));
+                }
+                let pty = self.check_expr(&args[0], Some(&Type::String))?;
+                if pty != Type::String {
+                    return Err(Diagnostic::new("json::stream_ndjson path must be 'string'", args[0].span));
+                }
+                let ExprKind::Lambda { params, body } = &args[1].kind else {
+                    return Err(Diagnostic::new("json::stream_ndjson expects a lambda |line| { ... }", args[1].span));
+                };
+                if params.len() != 1 {
+                    return Err(Diagnostic::new("json::stream_ndjson lambda expects 1 parameter |line|", args[1].span));
+                }
+                self.push_scope();
+                self.define_var(params[0].clone(), Type::String);
+                self.check_expr(body, None)?;
+                self.pop_scope();
+                self.result_types.insert((Type::Unit, Type::String));
+                return Ok(Type::Result(Box::new(Type::Unit), Box::new(Type::String)));
+            }
             "json::parse_array" | "json::keys" => {
                 let s_str = Type::Slice(Box::new(Type::String));
                 self.result_types.insert((s_str.clone(), Type::String));
@@ -1431,6 +1513,69 @@ impl TypeChecker {
                 }
                 return Ok(Type::Bool);
             }
+            "opt::map" => {
+                if args.len() != 2 {
+                    return Err(Diagnostic::new("opt::map expects 2 arguments (opt, |x| expr)", span));
+                }
+                let oty = self.check_expr(&args[0], None)?;
+                let Type::Option(inner) = oty else {
+                    return Err(Diagnostic::new(format!("opt::map expects Option[T], found '{}'", oty), args[0].span));
+                };
+                let ExprKind::Lambda { params, body } = &args[1].kind else {
+                    return Err(Diagnostic::new("opt::map expects a lambda |x| expr", args[1].span));
+                };
+                if params.len() != 1 {
+                    return Err(Diagnostic::new("opt::map lambda expects 1 parameter", args[1].span));
+                }
+                self.push_scope();
+                self.define_var(params[0].clone(), *inner);
+                let out_ty = self.check_expr(body, None)?;
+                self.pop_scope();
+                self.option_types.insert(out_ty.clone());
+                return Ok(Type::Option(Box::new(out_ty)));
+            }
+            "res::map" => {
+                if args.len() != 2 {
+                    return Err(Diagnostic::new("res::map expects 2 arguments (res, |x| expr)", span));
+                }
+                let rty = self.check_expr(&args[0], None)?;
+                let Type::Result(ok_ty, err_ty) = rty else {
+                    return Err(Diagnostic::new(format!("res::map expects Result[T, E], found '{}'", rty), args[0].span));
+                };
+                let ExprKind::Lambda { params, body } = &args[1].kind else {
+                    return Err(Diagnostic::new("res::map expects a lambda |x| expr", args[1].span));
+                };
+                if params.len() != 1 {
+                    return Err(Diagnostic::new("res::map lambda expects 1 parameter", args[1].span));
+                }
+                self.push_scope();
+                self.define_var(params[0].clone(), *ok_ty);
+                let out_ty = self.check_expr(body, None)?;
+                self.pop_scope();
+                self.result_types.insert((out_ty.clone(), (*err_ty).clone()));
+                return Ok(Type::Result(Box::new(out_ty), err_ty));
+            }
+            "res::map_err" => {
+                if args.len() != 2 {
+                    return Err(Diagnostic::new("res::map_err expects 2 arguments (res, |e| expr)", span));
+                }
+                let rty = self.check_expr(&args[0], None)?;
+                let Type::Result(ok_ty, err_ty) = rty else {
+                    return Err(Diagnostic::new(format!("res::map_err expects Result[T, E], found '{}'", rty), args[0].span));
+                };
+                let ExprKind::Lambda { params, body } = &args[1].kind else {
+                    return Err(Diagnostic::new("res::map_err expects a lambda |e| expr", args[1].span));
+                };
+                if params.len() != 1 {
+                    return Err(Diagnostic::new("res::map_err lambda expects 1 parameter", args[1].span));
+                }
+                self.push_scope();
+                self.define_var(params[0].clone(), *err_ty);
+                let out_err = self.check_expr(body, None)?;
+                self.pop_scope();
+                self.result_types.insert(((*ok_ty).clone(), out_err.clone()));
+                return Ok(Type::Result(ok_ty, Box::new(out_err)));
+            }
             "res::unwrap_or" => {
                 if args.len() != 2 {
                     return Err(Diagnostic::new("res::unwrap_or expects 2 arguments (res, default)", span));
@@ -1522,6 +1667,91 @@ impl TypeChecker {
             }
             "time::elapsed_ms" => {
                 return self.check_fixed_call(callee, args, &[Type::Int], Type::Int, span);
+            }
+            "time::now_iso" => {
+                return self.check_fixed_call(callee, args, &[], Type::String, span);
+            }
+            "time::format_unix" => {
+                return self.check_fixed_call(callee, args, &[Type::Int, Type::String], Type::String, span);
+            }
+            "time::parse_iso" => {
+                self.result_types.insert((Type::Int, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String],
+                    Type::Result(Box::new(Type::Int), Box::new(Type::String)),
+                    span,
+                );
+            }
+            // std/regex
+            "regex::is_match" => {
+                self.result_types.insert((Type::Bool, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(Type::Bool), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "regex::find" => {
+                let opt_s = Type::Option(Box::new(Type::String));
+                self.option_types.insert(Type::String);
+                self.result_types.insert((opt_s.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(opt_s), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "regex::find_all" => {
+                let s_str = Type::Slice(Box::new(Type::String));
+                self.result_types.insert((s_str.clone(), Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(s_str), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "regex::replace_all" => {
+                self.result_types.insert((Type::String, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String, Type::String],
+                    Type::Result(Box::new(Type::String), Box::new(Type::String)),
+                    span,
+                );
+            }
+            // std/hash
+            "hash::sha256" => {
+                return self.check_fixed_call(callee, args, &[Type::String], Type::String, span);
+            }
+            "hash::fnv1a" => {
+                return self.check_fixed_call(callee, args, &[Type::String], Type::Int, span);
+            }
+            // std/base64
+            "base64::encode" => {
+                return self.check_fixed_call(callee, args, &[Type::String], Type::String, span);
+            }
+            "base64::decode" => {
+                self.result_types.insert((Type::String, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String],
+                    Type::Result(Box::new(Type::String), Box::new(Type::String)),
+                    span,
+                );
+            }
+            // std/id
+            "id::ulid" | "id::uuid_v4" => {
+                return self.check_fixed_call(callee, args, &[], Type::String, span);
             }
             // std/math
             "math::abs" => {
@@ -2035,6 +2265,100 @@ impl TypeChecker {
                     return Err(Diagnostic::new(format!("slice::sum_by lambda must return 'int', found '{}'", vty), body.span));
                 }
                 return Ok(Type::Int);
+            }
+            "slice::sort_by" | "slice::sort_desc_by" => {
+                if args.len() != 2 {
+                    return Err(Diagnostic::new("slice::sort_by expects 2 arguments (slice, |x| int)", span));
+                }
+                let sty = self.check_expr(&args[0], None)?;
+                let Type::Slice(elem_ty) = sty else {
+                    return Err(Diagnostic::new(format!("slice::sort_by expects Slice[T], found '{}'", sty), args[0].span));
+                };
+                let ExprKind::Lambda { params, body } = &args[1].kind else {
+                    return Err(Diagnostic::new("slice::sort_by expects a lambda |x| expr", args[1].span));
+                };
+                if params.len() != 1 {
+                    return Err(Diagnostic::new("slice::sort_by lambda expects 1 parameter", args[1].span));
+                }
+                self.push_scope();
+                self.define_var(params[0].clone(), (*elem_ty).clone());
+                let vty = self.check_expr(body, Some(&Type::Int))?;
+                self.pop_scope();
+                if vty != Type::Int {
+                    return Err(Diagnostic::new(format!("slice::sort_by key must be 'int', found '{}'", vty), body.span));
+                }
+                return Ok(Type::Slice(elem_ty));
+            }
+            "slice::min_by" | "slice::max_by" => {
+                if args.len() != 2 {
+                    return Err(Diagnostic::new(format!("{} expects 2 arguments (slice, |x| int)", callee), span));
+                }
+                let sty = self.check_expr(&args[0], None)?;
+                let Type::Slice(elem_ty) = sty else {
+                    return Err(Diagnostic::new(format!("{} expects Slice[T], found '{}'", callee, sty), args[0].span));
+                };
+                let ExprKind::Lambda { params, body } = &args[1].kind else {
+                    return Err(Diagnostic::new(format!("{} expects a lambda |x| expr", callee), args[1].span));
+                };
+                if params.len() != 1 {
+                    return Err(Diagnostic::new(format!("{} lambda expects 1 parameter", callee), args[1].span));
+                }
+                self.push_scope();
+                self.define_var(params[0].clone(), (*elem_ty).clone());
+                let vty = self.check_expr(body, Some(&Type::Int))?;
+                self.pop_scope();
+                if vty != Type::Int {
+                    return Err(Diagnostic::new(format!("{} key must be 'int', found '{}'", callee, vty), body.span));
+                }
+                self.option_types.insert((*elem_ty).clone());
+                return Ok(Type::Option(elem_ty));
+            }
+            "slice::avg_by" => {
+                if args.len() != 2 {
+                    return Err(Diagnostic::new("slice::avg_by expects 2 arguments (slice, |x| int)", span));
+                }
+                let sty = self.check_expr(&args[0], None)?;
+                let Type::Slice(elem_ty) = sty else {
+                    return Err(Diagnostic::new(format!("slice::avg_by expects Slice[T], found '{}'", sty), args[0].span));
+                };
+                let ExprKind::Lambda { params, body } = &args[1].kind else {
+                    return Err(Diagnostic::new("slice::avg_by expects a lambda |x| expr", args[1].span));
+                };
+                if params.len() != 1 {
+                    return Err(Diagnostic::new("slice::avg_by lambda expects 1 parameter", args[1].span));
+                }
+                self.push_scope();
+                self.define_var(params[0].clone(), *elem_ty);
+                let vty = self.check_expr(body, Some(&Type::Int))?;
+                self.pop_scope();
+                if vty != Type::Int {
+                    return Err(Diagnostic::new(format!("slice::avg_by key must be 'int', found '{}'", vty), body.span));
+                }
+                return Ok(Type::Float);
+            }
+            "slice::sliding" => {
+                if args.len() != 2 {
+                    return Err(Diagnostic::new("slice::sliding expects 2 arguments (slice, size)", span));
+                }
+                let sty = self.check_expr(&args[0], None)?;
+                let Type::Slice(elem_ty) = sty else {
+                    return Err(Diagnostic::new(format!("slice::sliding expects Slice[T], found '{}'", sty), args[0].span));
+                };
+                let nty = self.check_expr(&args[1], Some(&Type::Int))?;
+                if nty != Type::Int {
+                    return Err(Diagnostic::new("slice::sliding size must be 'int'", args[1].span));
+                }
+                let inner = Type::Slice(elem_ty);
+                return Ok(Type::Slice(Box::new(inner)));
+            }
+            "slice::range" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::Int, Type::Int],
+                    Type::Slice(Box::new(Type::Int)),
+                    span,
+                );
             }
             "slice::flat_map" => {
                 if args.len() != 2 {
@@ -2570,6 +2894,16 @@ impl TypeChecker {
                             ));
                         }
                     }
+                }
+            }
+
+            if let Some(guard) = &arm.guard {
+                let gty = self.check_expr(guard, Some(&Type::Bool))?;
+                if gty != Type::Bool {
+                    return Err(Diagnostic::new(
+                        format!("match guard must be 'bool', found '{}'", gty),
+                        guard.span,
+                    ));
                 }
             }
 

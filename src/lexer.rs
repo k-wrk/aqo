@@ -195,6 +195,30 @@ impl<'a> Lexer<'a> {
 
     fn lex_string(&mut self, start: usize, line: usize, col: usize) -> Result<TokenKind, Diagnostic> {
         self.advance(); // opening '"'
+        // Triple-quoted multiline/raw string: """..."""
+        if self.src.get(self.pos..self.pos + 2) == Some(b"\"\"") {
+            self.advance();
+            self.advance();
+            if self.peek() == Some(b'\n') {
+                self.advance();
+            }
+            let mut out: Vec<u8> = Vec::new();
+            while self.peek().is_some() {
+                if self.src.get(self.pos..self.pos + 3) == Some(b"\"\"\"") {
+                    self.advance();
+                    self.advance();
+                    self.advance();
+                    return Ok(TokenKind::StrLit(String::from_utf8_lossy(&out).into_owned()));
+                }
+                if let Some(b) = self.advance() {
+                    out.push(b);
+                }
+            }
+            return Err(Diagnostic::new(
+                "unterminated triple-quoted string literal",
+                Span::new(start, self.pos, line, col),
+            ));
+        }
         let mut out: Vec<u8> = Vec::new();
         while let Some(b) = self.advance() {
             match b {

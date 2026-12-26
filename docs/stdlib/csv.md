@@ -13,6 +13,9 @@ import std/csv;
 | `csv::parse_line` | `(string, string) -> Slice[string]` | Parse a single delimited line into fields, respecting quotes |
 | `csv::format_row` | `(Slice[string], string) -> string` | Format fields into a delimited row with automatic escaping |
 | `csv::parse_with_headers` | `(string, string) -> Slice[Map[string, string]]` | Parse CSV content using the first row as header keys |
+| `csv::decode` | `(string, string) -> Result[Slice[T], string]` | Deserialize CSV directly into typed `Slice[Struct]` (annotate target type) |
+| `csv::encode` | `(Slice[T], string) -> Result[string, string]` | Serialize a `Slice[Struct]` into CSV with header row |
+| `csv::stream_file` | `(string, string, \|Map[string, string]\| -> unit) -> Result[unit, string]` | Stream CSV file row-by-row with $O(1)$ memory |
 
 ---
 
