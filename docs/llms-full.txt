@@ -57,12 +57,12 @@ Aqo is a minimalist, explicit programming language with a lean functional core, 
 - **`std/time`:** `now_unix_ms() -> int`, `elapsed_ms(start) -> int`
 - **`std/math`:** `abs(int)`, `abs_f(float)`, `min(a, b)`, `max(a, b)`, `clamp(x, lo, hi)`, `floor(float)`, `ceil(float)`, `round(float)`
 - **`std/process`:** `run(cmd: string) -> Result[string, string]`
-- **`std/json`:** `is_valid`, `get_string`, `get_int`, `get_float`, `get_bool`, `get_path(json, path) -> Option[string]`, `parse_array(json) -> Result[Slice[string], string]`, `stringify_string`, `stringify_map(m) -> string`, `stringify_slice(s) -> string`
+- **`std/json`:** `encode(T) -> string`, `encode_pretty(T) -> string`, `decode(json) -> Result[T, string]` (requires target type annotation), `is_valid`, `get_string`, `get_int`, `get_float`, `get_bool`, `get_path(json, path) -> Option[string]`, `get_array(json, key) -> Option[Slice[string]]`, `keys(json) -> Result[Slice[string], string]`, `merge(a, b) -> Result[string, string]`, `parse_array(json) -> Result[Slice[string], string]`, `stringify_string`, `stringify_map(m) -> string`, `stringify_slice(s) -> string`
 - **`std/compress`** *(on-demand feature)*: `gzip_read(path) -> Result[string, string]`, `gzip_write(path, content) -> Result[unit, string]`, `zstd_read(path) -> Result[string, string]`, `zstd_write(path, content) -> Result[unit, string]`
 - **`std/xlsx`** *(on-demand feature)*: `sheet_names(path) -> Result[Slice[string], string]`, `read_sheet_json(path, sheet) -> Result[Slice[string], string]`
 - **`std/parquet`** *(on-demand feature)*: `read_json(path) -> Result[Slice[string], string]`
-- **`std/http`** *(on-demand feature)*: `get(url) -> Result[string, string]`, `post(url, body, headers) -> Result[string, string]`
-- **`std/runner`:** `is_dry_run() -> bool`, `is_headless() -> bool`, `sample_limit() -> Option[int]`, `dlq_path() -> string`, `dlq_write(record: string) -> Result[unit, string]`
+- **`std/http`** *(on-demand feature)*: `get(url) -> Result[string, string]`, `post_json(url, body) -> Result[string, string]`, `post_json_auth(url, body, token) -> Result[string, string]`, `request(method, url, body, headers) -> Result[Map[string, string], string]`
+- **`std/runner`:** `is_dry_run() -> bool`, `is_headless() -> bool`, `sample_limit() -> Option[int]`, `dlq_path() -> string`, `dlq_write(record: string) -> Result[unit, string]`, `mask_secret(s: string) -> string`
 - **`std/sqlite`** *(on-demand feature)*: `exec(db, sql) -> Result[int, string]`, `exec_params(db, sql, params) -> Result[int, string]`, `query_json(db, sql, params) -> Result[Slice[string], string]`, `query_scalar(db, sql, params) -> Result[Option[string], string]`
 - **`std/pg`** *(on-demand feature)*: `exec(conn, sql) -> Result[int, string]`, `query_json(conn, sql) -> Result[Slice[string], string]`, `query_scalar(conn, sql) -> Result[Option[string], string]`
 - **`std/mysql`** *(on-demand feature)*: `exec(conn, sql) -> Result[int, string]`, `query_json(conn, sql) -> Result[Slice[string], string]`, `query_scalar(conn, sql) -> Result[Option[string], string]`
