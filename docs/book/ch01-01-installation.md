@@ -2,7 +2,15 @@
 
 Let's get Aqo installed on your machine so you can compile and run every example in this book.
 
-Aqo is currently in **v0.3.0 Alpha** and is built from source using its Rust seed compiler.
+Aqo is currently in **v0.4.0 Alpha**.
+
+## Quick Install (macOS Apple Silicon & Linux x86_64)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/k-wrk/aqo/main/install.sh | sh
+```
+
+## Build from Source
 
 ## Prerequisites
 

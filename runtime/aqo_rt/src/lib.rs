@@ -65,6 +65,10 @@ impl<V> AqoMap<V> {
         self.entries.len() as i64
     }
 
+    pub fn into_entries(self) -> Vec<(String, V)> {
+        self.entries
+    }
+
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -484,6 +488,36 @@ pub mod env {
         std::env::var(name).ok()
     }
 
+    pub fn require(name: String) -> Result<String, String> {
+        std::env::var(&name).map_err(|_| format!("missing required environment variable '{}'", name))
+    }
+
+    pub fn load_dotenv(path: String) -> Result<(), String> {
+        let content = std::fs::read_to_string(&path)
+            .map_err(|e| format!("failed to read '{}': {}", path, e))?;
+        for raw in content.lines() {
+            let line = raw.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some((k, v)) = line.split_once('=') {
+                let key = k.trim();
+                let mut val = v.trim();
+                if (val.starts_with('"') && val.ends_with('"') && val.len() >= 2)
+                    || (val.starts_with('\'') && val.ends_with('\'') && val.len() >= 2)
+                {
+                    val = &val[1..val.len() - 1];
+                }
+                if !key.is_empty() && std::env::var(key).is_err() {
+                    unsafe {
+                        std::env::set_var(key, val);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn cwd() -> Result<String, String> {
         std::env::current_dir()
             .map(|p| p.to_string_lossy().into_owned())
@@ -796,6 +830,12 @@ pub mod time {
         now_unix_ms() - start_ms
     }
 
+    pub fn sleep_ms(ms: i64) {
+        if ms > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(ms as u64));
+        }
+    }
+
     fn civil_from_days(z: i64) -> (i64, u32, u32) {
         let z = z + 719468;
         let era = if z >= 0 { z } else { z - 146096 } / 146097;
@@ -1065,6 +1105,26 @@ pub mod id {
             bytes[8], bytes[9], bytes[10], bytes[11],
             bytes[12], bytes[13], bytes[14], bytes[15]
         )
+    }
+}
+
+pub mod toml {
+    pub fn decode<T: serde::de::DeserializeOwned>(s: String) -> Result<T, String> {
+        ::toml::from_str(&s).map_err(|e| e.to_string())
+    }
+
+    pub fn encode<T: serde::Serialize>(val: &T) -> Result<String, String> {
+        ::toml::to_string_pretty(val).map_err(|e| e.to_string())
+    }
+}
+
+pub mod yaml {
+    pub fn decode<T: serde::de::DeserializeOwned>(s: String) -> Result<T, String> {
+        ::serde_yaml::from_str(&s).map_err(|e| e.to_string())
+    }
+
+    pub fn encode<T: serde::Serialize>(val: &T) -> Result<String, String> {
+        ::serde_yaml::to_string(val).map_err(|e| e.to_string())
     }
 }
 

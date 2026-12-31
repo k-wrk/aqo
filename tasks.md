@@ -108,3 +108,22 @@
 - [x] **v0.3.3** **Datas ISO & Regex:** `time::now_iso`, `time::parse_iso`, `time::format_unix`, e novo módulo `std/regex` (`is_match`, `find`, `find_all`, `replace_all`).
 - [x] **v0.3.4** **Sintaxe da Linguagem (Scala-inspired):** Strings multilinha/raw (`"""..."""`) e Match Guards (`pattern if cond => ...`).
 - [x] **v0.3.5** **Testes & Documentação:** Suíte de testes em `.aq` (`examples/v030_features_test.aq`), atualização da Stdlib, `zensical.toml` e `llms*.txt`.
+
+
+---
+
+## v0.4.0 — Production Pipelines, DX & Distribution (Planejada)
+
+### Pilar 1 — Resiliência & Orquestração (`std/runner` v2)
+- [ ] **v0.4.1** `runner::retry(attempts, backoff_ms, || ...)` com backoff exponencial para HTTP, Ollama, S3 e bancos.
+- [ ] **v0.4.2** Runner DAG com `--from <etapa>` para retomar pipelines parcialmente executados.
+- [ ] **v0.4.3** Checkpointing em SQLite para retomada de lotes grandes sem reprocessamento.
+
+### Pilar 2 — Ergonomia da Linguagem & DX (`aqo`)
+- [ ] **v0.4.4** `for i, item in slice` (iteração nativa com índice).
+- [ ] **v0.4.5** Manifesto `aqo.toml` (nome do projeto, entrypoint, flags padrão e organização multi-arquivo).
+- [ ] **v0.4.6** Evolução do `aqo lsp` (autocomplete de módulos `std/*` e hover com assinaturas).
+
+### Pilar 3 — Distribuição & Conectores
+- [ ] **v0.4.7** GitHub Releases + instalador (`curl | sh` / Homebrew tap) com binários pré-compilados (macOS arm64 + Linux x86_64/arm64).
+- [ ] **v0.4.8** Conectores sob demanda de alto impacto: `std/sftp` e `std/duckdb`.

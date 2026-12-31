@@ -80,6 +80,7 @@ pub struct FnDecl {
 pub struct Param {
     pub name: String,
     pub ty: TypeExpr,
+    pub default: Option<Expr>,
     pub span: Span,
 }
 
@@ -93,6 +94,7 @@ pub struct TypeExpr {
 pub enum TypeExprKind {
     Named(String),
     Generic(String, Vec<TypeExpr>),
+    Tuple(Vec<TypeExpr>),
 }
 
 #[derive(Debug, Clone)]
@@ -115,6 +117,15 @@ pub enum StmtKind {
         ty: Option<TypeExpr>,
         value: Expr,
     },
+    LetTuple {
+        names: Vec<String>,
+        value: Expr,
+    },
+    LetStruct {
+        struct_name: String,
+        fields: Vec<(String, String)>,
+        value: Expr,
+    },
     Assign {
         name: String,
         value: Expr,
@@ -125,10 +136,13 @@ pub enum StmtKind {
         else_block: Option<Block>,
     },
     For {
+        index: Option<String>,
         var: String,
         iter: Expr,
         body: Block,
     },
+    Break,
+    Continue,
     While {
         cond: Expr,
         body: Block,
@@ -151,6 +165,12 @@ pub enum ExprKind {
     StrLit(String),
     Ident(String),
     SliceLit(Vec<Expr>),
+    MapLit(Vec<(Expr, Expr)>),
+    TupleLit(Vec<Expr>),
+    NamedArg {
+        name: String,
+        value: Box<Expr>,
+    },
     StructLit {
         name: String,
         fields: Vec<(String, Expr)>,

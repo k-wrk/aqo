@@ -17,6 +17,7 @@ pub enum Type {
     Map(Box<Type>, Box<Type>),
     Option(Box<Type>),
     Result(Box<Type>, Box<Type>),
+    Tuple(Vec<Type>),
 }
 
 impl Type {
@@ -34,6 +35,10 @@ impl Type {
             Type::Map(k, v) => format!("Map_{}_{}", k.mangle(), v.mangle()),
             Type::Option(inner) => format!("Option_{}", inner.mangle()),
             Type::Result(ok, err) => format!("Result_{}_{}", ok.mangle(), err.mangle()),
+            Type::Tuple(elems) => {
+                let parts: Vec<String> = elems.iter().map(|t| t.mangle()).collect();
+                format!("Tuple_{}", parts.join("_"))
+            }
         }
     }
 }
@@ -51,6 +56,10 @@ impl fmt::Display for Type {
             Type::Map(k, v) => write!(f, "Map[{}, {}]", k, v),
             Type::Option(t) => write!(f, "Option[{}]", t),
             Type::Result(ok, err) => write!(f, "Result[{}, {}]", ok, err),
+            Type::Tuple(elems) => {
+                let parts: Vec<String> = elems.iter().map(|t| t.to_string()).collect();
+                write!(f, "({})", parts.join(", "))
+            }
         }
     }
 }
@@ -85,6 +94,7 @@ pub struct UnionInfo {
 #[derive(Debug, Clone)]
 pub struct FnSig {
     pub params: Vec<(String, Type)>,
+    pub defaults: Vec<Option<Expr>>,
     pub ret: Type,
 }
 
@@ -94,6 +104,7 @@ pub struct CheckedProgram {
     pub structs: HashMap<String, StructInfo>,
     pub unions: HashMap<String, UnionInfo>,
     pub fns: HashMap<String, FnSig>,
+    pub resolved_calls: HashMap<(usize, usize), Vec<Expr>>,
     pub extern_fns: HashSet<String>,
     pub expr_types: HashMap<(usize, usize), Type>,
     #[allow(dead_code)]
@@ -106,6 +117,7 @@ pub struct TypeChecker {
     structs: HashMap<String, StructInfo>,
     unions: HashMap<String, UnionInfo>,
     fns: HashMap<String, FnSig>,
+    resolved_calls: HashMap<(usize, usize), Vec<Expr>>,
     extern_fns: HashSet<String>,
     expr_types: HashMap<(usize, usize), Type>,
     option_types: BTreeSet<Type>,
@@ -120,6 +132,7 @@ impl TypeChecker {
             structs: HashMap::new(),
             unions: HashMap::new(),
             fns: HashMap::new(),
+            resolved_calls: HashMap::new(),
             extern_fns: HashSet::new(),
             expr_types: HashMap::new(),
             option_types: BTreeSet::new(),
@@ -210,7 +223,8 @@ impl TypeChecker {
                         params.push((p.name.clone(), tc.resolve_type(&p.ty)?));
                     }
                     let ret = tc.resolve_type(&ef.ret_ty)?;
-                    tc.fns.insert(ef.name.clone(), FnSig { params, ret });
+                    let defaults = vec![None; params.len()];
+                    tc.fns.insert(ef.name.clone(), FnSig { params, defaults, ret });
                     tc.extern_fns.insert(ef.name.clone());
                 }
                 Item::Fn(f) => {
@@ -225,7 +239,8 @@ impl TypeChecker {
                         params.push((p.name.clone(), tc.resolve_type(&p.ty)?));
                     }
                     let ret = tc.resolve_type(&f.ret_ty)?;
-                    tc.fns.insert(f.name.clone(), FnSig { params, ret });
+                    let defaults: Vec<Option<Expr>> = f.params.iter().map(|p| p.default.clone()).collect();
+                    tc.fns.insert(f.name.clone(), FnSig { params, defaults, ret });
                 }
             }
         }
@@ -247,6 +262,7 @@ impl TypeChecker {
             structs: tc.structs,
             unions: tc.unions,
             fns: tc.fns,
+            resolved_calls: tc.resolved_calls,
             extern_fns: tc.extern_fns,
             expr_types: tc.expr_types,
             option_types: tc.option_types,
@@ -275,6 +291,13 @@ impl TypeChecker {
                     }
                 }
             },
+            TypeExprKind::Tuple(elems) => {
+                let mut out = Vec::new();
+                for e in elems {
+                    out.push(self.resolve_type(e)?);
+                }
+                Type::Tuple(out)
+            }
             TypeExprKind::Generic(name, args) => match name.as_str() {
                 "Slice" => {
                     if args.len() != 1 {
@@ -361,6 +384,52 @@ impl TypeChecker {
 
     fn check_stmt(&mut self, stmt: &Stmt) -> Result<(), Diagnostic> {
         match &stmt.kind {
+            StmtKind::LetTuple { names, value } => {
+                let vty = self.check_expr(value, None)?;
+                let Type::Tuple(elem_tys) = vty else {
+                    return Err(Diagnostic::new(
+                        format!("cannot destructure non-tuple type '{}'", vty),
+                        value.span,
+                    ));
+                };
+                if names.len() != elem_tys.len() {
+                    return Err(Diagnostic::new(
+                        format!("tuple destructuring expects {} binding(s), found {}", elem_tys.len(), names.len()),
+                        stmt.span,
+                    ));
+                }
+                for (n, t) in names.iter().zip(elem_tys.into_iter()) {
+                    if n != "_" {
+                        self.define_var(n.clone(), t);
+                    }
+                }
+            }
+            StmtKind::LetStruct { struct_name, fields, value } => {
+                let vty = self.check_expr(value, Some(&Type::Struct(struct_name.clone())))?;
+                if vty != Type::Struct(struct_name.clone()) {
+                    return Err(Diagnostic::new(
+                        format!("struct destructuring expects '{}', found '{}'", struct_name, vty),
+                        value.span,
+                    ));
+                }
+                let Some(sinfo) = self.structs.get(struct_name).cloned() else {
+                    return Err(Diagnostic::new(
+                        format!("unknown struct '{}'", struct_name),
+                        stmt.span,
+                    ));
+                };
+                for (fname, binding) in fields {
+                    let Some((_, fty)) = sinfo.fields.iter().find(|(n, _)| n == fname) else {
+                        return Err(Diagnostic::new(
+                            format!("struct '{}' has no field '{}'", struct_name, fname),
+                            stmt.span,
+                        ));
+                    };
+                    if binding != "_" {
+                        self.define_var(binding.clone(), fty.clone());
+                    }
+                }
+            }
             StmtKind::Let { name, ty, value } => {
                 let expected = match ty {
                     Some(te) => Some(self.resolve_type(te)?),
@@ -411,24 +480,50 @@ impl TypeChecker {
                     self.check_block(eb, None)?;
                 }
             }
-            StmtKind::For { var, iter, body } => {
+            StmtKind::For { index, var, iter, body } => {
                 let iter_ty = self.check_expr(iter, None)?;
-                let Type::Slice(elem_ty) = iter_ty else {
-                    return Err(Diagnostic::new(
-                        format!("for loop expects a Slice[T], found '{}'", iter_ty),
-                        iter.span,
-                    ));
-                };
-                self.push_scope();
-                self.define_var(var.clone(), *elem_ty);
-                for s in &body.stmts {
-                    self.check_stmt(s)?;
+                match iter_ty {
+                    Type::Slice(elem_ty) => {
+                        self.push_scope();
+                        if let Some(idx) = index {
+                            self.define_var(idx.clone(), Type::Int);
+                        }
+                        self.define_var(var.clone(), *elem_ty);
+                        for s in &body.stmts {
+                            self.check_stmt(s)?;
+                        }
+                        if let Some(tail) = &body.tail {
+                            self.check_expr(tail, None)?;
+                        }
+                        self.pop_scope();
+                    }
+                    Type::Map(k_ty, v_ty) => {
+                        let Some(k_name) = index else {
+                            return Err(Diagnostic::new(
+                                "iterating over Map requires two bindings: `for k, v in my_map { ... }`",
+                                iter.span,
+                            ));
+                        };
+                        self.push_scope();
+                        self.define_var(k_name.clone(), *k_ty);
+                        self.define_var(var.clone(), *v_ty);
+                        for s in &body.stmts {
+                            self.check_stmt(s)?;
+                        }
+                        if let Some(tail) = &body.tail {
+                            self.check_expr(tail, None)?;
+                        }
+                        self.pop_scope();
+                    }
+                    other => {
+                        return Err(Diagnostic::new(
+                            format!("for loop expects Slice[T] or Map[string, V], found '{}'", other),
+                            iter.span,
+                        ));
+                    }
                 }
-                if let Some(tail) = &body.tail {
-                    self.check_expr(tail, None)?;
-                }
-                self.pop_scope();
             }
+            StmtKind::Break | StmtKind::Continue => {}
             StmtKind::While { cond, body } => {
                 let cty = self.check_expr(cond, Some(&Type::Bool))?;
                 if cty != Type::Bool {
@@ -477,6 +572,63 @@ impl TypeChecker {
             ExprKind::Ident(name) => self.lookup_var(name).ok_or_else(|| {
                 Diagnostic::new(format!("undefined variable '{}'", name), expr.span)
             })?,
+            ExprKind::NamedArg { .. } => {
+                return Err(Diagnostic::new(
+                    "named argument 'name: value' is only valid inside a function call",
+                    expr.span,
+                ));
+            }
+            ExprKind::TupleLit(elems) => {
+                let exp_elems = match expected {
+                    Some(Type::Tuple(ts)) if ts.len() == elems.len() => Some(ts),
+                    _ => None,
+                };
+                let mut tys = Vec::new();
+                for (i, e) in elems.iter().enumerate() {
+                    let exp = exp_elems.map(|ts| &ts[i]);
+                    tys.push(self.check_expr(e, exp)?);
+                }
+                Type::Tuple(tys)
+            }
+            ExprKind::MapLit(entries) => {
+                if entries.is_empty() {
+                    if let Some(Type::Map(k, v)) = expected {
+                        Type::Map(k.clone(), v.clone())
+                    } else {
+                        return Err(Diagnostic::new(
+                            "cannot infer type of empty map literal #{}; add a type annotation like `let m: Map[string, int] = #{};`",
+                            expr.span,
+                        ));
+                    }
+                } else {
+                    let exp_val = match expected {
+                        Some(Type::Map(_, v)) => Some(v.as_ref()),
+                        _ => None,
+                    };
+                    let mut val_ty: Option<Type> = None;
+                    for (k, v) in entries {
+                        let kt = self.check_expr(k, Some(&Type::String))?;
+                        if kt != Type::String {
+                            return Err(Diagnostic::new(
+                                format!("map literal key must be 'string', found '{}'", kt),
+                                k.span,
+                            ));
+                        }
+                        let vt = self.check_expr(v, val_ty.as_ref().or(exp_val))?;
+                        if let Some(ref prev) = val_ty {
+                            if vt != *prev {
+                                return Err(Diagnostic::new(
+                                    format!("map literal value type mismatch: expected '{}', found '{}'", prev, vt),
+                                    v.span,
+                                ));
+                            }
+                        } else {
+                            val_ty = Some(vt);
+                        }
+                    }
+                    Type::Map(Box::new(Type::String), Box::new(val_ty.unwrap()))
+                }
+            }
             ExprKind::SliceLit(elems) => {
                 if elems.is_empty() {
                     if let Some(Type::Slice(elem_ty)) = expected {
@@ -996,6 +1148,42 @@ impl TypeChecker {
             }
             "runner::mask_secret" => {
                 return self.check_fixed_call(callee, args, &[Type::String], Type::String, span);
+            }
+            "runner::retry" => {
+                if args.len() != 3 {
+                    return Err(Diagnostic::new(
+                        "runner::retry expects 3 arguments (attempts, backoff_ms, || Result[T, E])",
+                        span,
+                    ));
+                }
+                let aty = self.check_expr(&args[0], Some(&Type::Int))?;
+                let bty = self.check_expr(&args[1], Some(&Type::Int))?;
+                if aty != Type::Int || bty != Type::Int {
+                    return Err(Diagnostic::new(
+                        "runner::retry attempts and backoff_ms must be 'int'",
+                        span,
+                    ));
+                }
+                let ExprKind::Lambda { params, body } = &args[2].kind else {
+                    return Err(Diagnostic::new(
+                        "runner::retry expects a 0-arg lambda || expr returning Result[T, E]",
+                        args[2].span,
+                    ));
+                };
+                if !params.is_empty() {
+                    return Err(Diagnostic::new(
+                        "runner::retry lambda expects 0 parameters: || expr",
+                        args[2].span,
+                    ));
+                }
+                let rty = self.check_expr(body, expected)?;
+                if !matches!(rty, Type::Result(_, _)) {
+                    return Err(Diagnostic::new(
+                        format!("runner::retry lambda must return Result[T, E], found '{}'", rty),
+                        body.span,
+                    ));
+                }
+                return Ok(rty);
             }
             // std/sqlite
             "sqlite::exec" => {
@@ -1668,6 +1856,9 @@ impl TypeChecker {
             "time::elapsed_ms" => {
                 return self.check_fixed_call(callee, args, &[Type::Int], Type::Int, span);
             }
+            "time::sleep_ms" => {
+                return self.check_fixed_call(callee, args, &[Type::Int], Type::Unit, span);
+            }
             "time::now_iso" => {
                 return self.check_fixed_call(callee, args, &[], Type::String, span);
             }
@@ -1752,6 +1943,62 @@ impl TypeChecker {
             // std/id
             "id::ulid" | "id::uuid_v4" => {
                 return self.check_fixed_call(callee, args, &[], Type::String, span);
+            }
+            // std/env additions
+            "env::require" => {
+                self.result_types.insert((Type::String, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String],
+                    Type::Result(Box::new(Type::String), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "env::load_dotenv" => {
+                self.result_types.insert((Type::Unit, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String],
+                    Type::Result(Box::new(Type::Unit), Box::new(Type::String)),
+                    span,
+                );
+            }
+            // std/toml & std/yaml
+            "toml::encode" | "yaml::encode" => {
+                if args.len() != 1 {
+                    return Err(Diagnostic::new(format!("{} expects 1 argument", callee), span));
+                }
+                let _ = self.check_expr(&args[0], None)?;
+                self.result_types.insert((Type::String, Type::String));
+                return Ok(Type::Result(Box::new(Type::String), Box::new(Type::String)));
+            }
+            "toml::decode" | "yaml::decode" => {
+                if args.len() != 1 {
+                    return Err(Diagnostic::new(format!("{} expects 1 argument", callee), span));
+                }
+                let arg_ty = self.check_expr(&args[0], Some(&Type::String))?;
+                if arg_ty != Type::String {
+                    return Err(Diagnostic::new(
+                        format!("{} expects string, found {}", callee, arg_ty),
+                        span,
+                    ));
+                }
+                if let Some(Type::Result(ok_ty, err_ty)) = expected {
+                    if **err_ty != Type::String {
+                        return Err(Diagnostic::new(
+                            format!("{} returns Result[T, string], found err type {}", callee, err_ty),
+                            span,
+                        ));
+                    }
+                    self.result_types.insert(((**ok_ty).clone(), Type::String));
+                    return Ok(Type::Result(ok_ty.clone(), Box::new(Type::String)));
+                }
+                return Err(Diagnostic::new(
+                    format!("cannot infer target type of {}(); add a type annotation like `let cfg: Result[Config, string] = {}(s);`", callee, callee),
+                    span,
+                ));
             }
             // std/math
             "math::abs" => {
@@ -2360,6 +2607,44 @@ impl TypeChecker {
                     span,
                 );
             }
+            "slice::partition" => {
+                if args.len() != 2 {
+                    return Err(Diagnostic::new("slice::partition expects 2 arguments (slice, |x| bool)", span));
+                }
+                let sty = self.check_expr(&args[0], None)?;
+                let Type::Slice(elem_ty) = sty else {
+                    return Err(Diagnostic::new(format!("slice::partition expects Slice[T], found '{}'", sty), args[0].span));
+                };
+                let ExprKind::Lambda { params, body } = &args[1].kind else {
+                    return Err(Diagnostic::new("slice::partition expects a lambda |x| bool", args[1].span));
+                };
+                if params.len() != 1 {
+                    return Err(Diagnostic::new("slice::partition lambda expects 1 parameter", args[1].span));
+                }
+                self.push_scope();
+                self.define_var(params[0].clone(), (*elem_ty).clone());
+                let bty = self.check_expr(body, Some(&Type::Bool))?;
+                self.pop_scope();
+                if bty != Type::Bool {
+                    return Err(Diagnostic::new(format!("slice::partition predicate must return 'bool', found '{}'", bty), body.span));
+                }
+                let st = Type::Slice(elem_ty);
+                return Ok(Type::Tuple(vec![st.clone(), st]));
+            }
+            "slice::zip" => {
+                if args.len() != 2 {
+                    return Err(Diagnostic::new("slice::zip expects 2 arguments (slice_a, slice_b)", span));
+                }
+                let aty = self.check_expr(&args[0], None)?;
+                let bty = self.check_expr(&args[1], None)?;
+                let Type::Slice(ea) = aty else {
+                    return Err(Diagnostic::new(format!("slice::zip first arg expects Slice[T], found '{}'", aty), args[0].span));
+                };
+                let Type::Slice(eb) = bty else {
+                    return Err(Diagnostic::new(format!("slice::zip second arg expects Slice[U], found '{}'", bty), args[1].span));
+                };
+                return Ok(Type::Slice(Box::new(Type::Tuple(vec![*ea, *eb]))));
+            }
             "slice::flat_map" => {
                 if args.len() != 2 {
                     return Err(Diagnostic::new("slice::flat_map expects 2 arguments (slice, |x| Slice[U])", span));
@@ -2679,29 +2964,74 @@ impl TypeChecker {
         let sig = self.fns.get(callee).cloned().ok_or_else(|| {
             Diagnostic::new(format!("undefined function '{}'", callee), span)
         })?;
-        if args.len() != sig.params.len() {
-            return Err(Diagnostic::new(
-                format!(
-                    "function '{}' expects {} arguments, got {}",
-                    callee,
-                    sig.params.len(),
-                    args.len()
-                ),
-                span,
-            ));
+        let n = sig.params.len();
+        let mut slots: Vec<Option<Expr>> = vec![None; n];
+        let mut seen_named = false;
+        let mut pos_idx = 0usize;
+        for arg in args {
+            match &arg.kind {
+                ExprKind::NamedArg { name, value } => {
+                    seen_named = true;
+                    let Some(idx) = sig.params.iter().position(|(pn, _)| pn == name) else {
+                        return Err(Diagnostic::new(
+                            format!("function '{}' has no parameter named '{}'", callee, name),
+                            arg.span,
+                        ));
+                    };
+                    if slots[idx].is_some() {
+                        return Err(Diagnostic::new(
+                            format!("parameter '{}' to '{}' specified more than once", name, callee),
+                            arg.span,
+                        ));
+                    }
+                    slots[idx] = Some((**value).clone());
+                }
+                _ => {
+                    if seen_named {
+                        return Err(Diagnostic::new(
+                            "positional argument cannot follow a named argument",
+                            arg.span,
+                        ));
+                    }
+                    if pos_idx >= n {
+                        return Err(Diagnostic::new(
+                            format!("function '{}' expects at most {} arguments, got {}", callee, n, args.len()),
+                            span,
+                        ));
+                    }
+                    slots[pos_idx] = Some(arg.clone());
+                    pos_idx += 1;
+                }
+            }
         }
-        for (arg, (pname, pty)) in args.iter().zip(sig.params.iter()) {
-            let aty = self.check_expr(arg, Some(pty))?;
+        let mut resolved = Vec::with_capacity(n);
+        for i in 0..n {
+            let (pname, pty) = &sig.params[i];
+            let expr_to_check = match slots[i].take() {
+                Some(e) => e,
+                None => match sig.defaults.get(i).and_then(|d| d.clone()) {
+                    Some(def) => def,
+                    None => {
+                        return Err(Diagnostic::new(
+                            format!("missing required argument '{}' in call to '{}'", pname, callee),
+                            span,
+                        ));
+                    }
+                },
+            };
+            let aty = self.check_expr(&expr_to_check, Some(pty))?;
             if aty != *pty {
                 return Err(Diagnostic::new(
                     format!(
                         "argument '{}' to '{}' expects '{}', found '{}'",
                         pname, callee, pty, aty
                     ),
-                    arg.span,
+                    expr_to_check.span,
                 ));
             }
+            resolved.push(expr_to_check);
         }
+        self.resolved_calls.insert((span.start, span.end), resolved);
         Ok(sig.ret)
     }
 

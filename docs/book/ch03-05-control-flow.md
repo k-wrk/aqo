@@ -33,7 +33,34 @@ fn main() {
     ```
     Always write `if n != 0` or `if n > 0`.
 
-## Iterating with `for item in slice`
+## `if` / `else` as an Expression
+
+`if` / `else` can also be used directly as an expression when both branches return the same type:
+
+```rust
+let status = if paused { "PAUSED" } else { "LIVE" };
+let grade = if score >= 90 { "A" } else if score >= 80 { "B" } else { "C" };
+```
+
+## Iterating with `for` (`for item`, `for i, item`, `for k, v`) & `break` / `continue`
+
+Iterate over a `Slice[T]` (optionally with its `0`-based index `i`), or over key-value pairs of a `Map[string, V]`. Use `break` to exit a loop early and `continue` to skip to the next iteration:
+
+```rust
+for i, line in lines {
+    if i == 0 || str::trim(line) == "" {
+        continue;
+    }
+    if line == "END" {
+        break;
+    }
+    total += 1;
+}
+
+for region, amount in totals {
+    println("${region} => ${amount}");
+}
+```
 
 The `for` loop iterates over every element of a `Slice[T]` in order, with automatic bounds checking:
 

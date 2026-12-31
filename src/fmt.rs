@@ -137,6 +137,23 @@ impl Formatter {
     fn fmt_stmt(&mut self, s: &Stmt) {
         self.pad();
         match &s.kind {
+            StmtKind::LetTuple { names, value } => {
+                let val_s = self.fmt_expr(value);
+                self.out.push_str(&format!("let ({}) = {};\n", names.join(", "), val_s));
+            }
+            StmtKind::LetStruct { struct_name, fields, value } => {
+                let fs: Vec<String> = fields
+                    .iter()
+                    .map(|(f, b)| if f == b { f.clone() } else { format!("{}: {}", f, b) })
+                    .collect();
+                let val_s = self.fmt_expr(value);
+                self.out.push_str(&format!(
+                    "let {} {{ {} }} = {};\n",
+                    struct_name,
+                    fs.join(", "),
+                    val_s
+                ));
+            }
             StmtKind::Let { name, ty, value } => {
                 let v = self.fmt_expr(value);
                 if let Some(t) = ty {
@@ -159,11 +176,21 @@ impl Formatter {
                 }
                 self.out.push('\n');
             }
-            StmtKind::For { var, iter, body } => {
+            StmtKind::For { index, var, iter, body } => {
                 let it = self.fmt_expr(iter);
-                self.out.push_str(&format!("for {} in {} ", var, it));
+                if let Some(idx) = index {
+                    self.out.push_str(&format!("for {}, {} in {} ", idx, var, it));
+                } else {
+                    self.out.push_str(&format!("for {} in {} ", var, it));
+                }
                 self.fmt_block(body);
                 self.out.push('\n');
+            }
+            StmtKind::Break => {
+                self.out.push_str("break;\n");
+            }
+            StmtKind::Continue => {
+                self.out.push_str("continue;\n");
             }
             StmtKind::While { cond, body } => {
                 let c = self.fmt_expr(cond);
@@ -192,6 +219,20 @@ impl Formatter {
             ExprKind::BoolLit(b) => b.to_string(),
             ExprKind::StrLit(s) => format!("{:?}", s),
             ExprKind::Ident(n) => n.clone(),
+            ExprKind::NamedArg { name, value } => {
+                format!("{}: {}", name, self.fmt_expr(value))
+            }
+            ExprKind::TupleLit(elems) => {
+                let ps: Vec<String> = elems.iter().map(|e| self.fmt_expr(e)).collect();
+                format!("({})", ps.join(", "))
+            }
+            ExprKind::MapLit(entries) => {
+                let ps: Vec<String> = entries
+                    .iter()
+                    .map(|(k, v)| format!("{}: {}", self.fmt_expr(k), self.fmt_expr(v)))
+                    .collect();
+                format!("#{{ {} }}", ps.join(", "))
+            }
             ExprKind::SliceLit(elems) => {
                 let parts: Vec<String> = elems.iter().map(|x| self.fmt_expr(x)).collect();
                 format!("[{}]", parts.join(", "))
@@ -292,6 +333,10 @@ impl Formatter {
 fn fmt_type(t: &TypeExpr) -> String {
     match &t.kind {
         TypeExprKind::Named(n) => n.clone(),
+        TypeExprKind::Tuple(elems) => {
+            let ps: Vec<String> = elems.iter().map(fmt_type).collect();
+            format!("({})", ps.join(", "))
+        }
         TypeExprKind::Generic(n, args) => {
             let parts: Vec<String> = args.iter().map(fmt_type).collect();
             format!("{}[{}]", n, parts.join(", "))

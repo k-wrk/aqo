@@ -39,6 +39,8 @@ import std/slice;
 | `slice::avg_by` | `(Slice[T], \|T\| -> int) -> float` | Average of integer key (`0.0` if empty) |
 | `slice::sliding` | `(Slice[T], int) -> Slice[Slice[T]]` | Sliding windows of length `n` |
 | `slice::range` | `(int, int) -> Slice[int]` | Integer range `[start, end)` |
+| `slice::partition` | `(Slice[T], \|T\| -> bool) -> (Slice[T], Slice[T])` | Split into `(matching, non_matching)` in one pass |
+| `slice::zip` | `(Slice[T], Slice[U]) -> Slice[(T, U)]` | Pair elements from two slices into tuples |
 
 ---
 

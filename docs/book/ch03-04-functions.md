@@ -50,6 +50,35 @@ fn validate_port(port: int) -> bool {
 }
 ```
 
+## Default Parameters & Named Arguments
+
+Parameters can declare default values, and callers can pass arguments by name (checked at compile time with zero runtime overhead):
+
+```rust
+fn connect(host: string, port: int = 5432, tls: bool = true) -> string {
+    let scheme = if tls { "https" } else { "http" };
+    return "${scheme}://${host}:${port}";
+}
+
+fn main() {
+    println(connect("db.local"));                                  // https://db.local:5432
+    println(connect("db.local", tls: false));                      // http://db.local:5432
+    println(connect(port: 3306, host: "mysql.local", tls: false)); // http://mysql.local:3306
+}
+```
+
+## Returning Multiple Values with Tuples
+
+Functions can return lightweight tuples `(A, B)` and callers can destructure them directly in `let`:
+
+```rust
+fn split_pair(n: int) -> (int, int) {
+    return (n, n * 2);
+}
+
+let (a, b) = split_pair(21); // a == 21, b == 42
+```
+
 ## Declaration Order
 
 Functions in Aqo can be declared in **any order**. You can put `fn main()` at the top of your file or at the bottom — the compiler resolves all top-level functions before type-checking bodies:

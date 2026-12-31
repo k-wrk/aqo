@@ -34,6 +34,24 @@ fn main() {
 
 Field order in the literal does not have to match the declaration order, though keeping them aligned makes code easier to read.
 
+## Field Shorthand & Destructuring
+
+When a local variable has the same name as a struct field, you can omit the `: value` repetition. You can also destructure fields directly in a `let` statement (using `..` to ignore remaining fields):
+
+```rust
+let id = 101;
+let name = "Ada Lovelace";
+let email = "ada@example.com";
+let active = true;
+
+// Shorthand construction
+let c = Customer { id, name, email, active };
+
+// Destructuring in let
+let Customer { id, email, .. } = c;
+println("#${id}: ${email}");
+```
+
 ## Accessing Fields
 
 Use dot notation (`value.field`) to read any field:

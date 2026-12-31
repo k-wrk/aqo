@@ -34,3 +34,6 @@ rejected.ndjson
 *.swp
 *.swo
 *~
+
+# Local strategic roadmap (do not push)
+ROADMAP.md

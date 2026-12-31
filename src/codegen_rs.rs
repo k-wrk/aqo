@@ -64,6 +64,10 @@ impl<'a> RsCodegen<'a> {
             Type::Result(ok, err) => {
                 format!("Result<{}, {}>", self.rs_type(ok), self.rs_type(err))
             }
+            Type::Tuple(elems) => {
+                let parts: Vec<String> = elems.iter().map(|t| self.rs_type(t)).collect();
+                format!("({})", parts.join(", "))
+            }
         }
     }
 
@@ -270,6 +274,33 @@ impl<'a> RsCodegen<'a> {
 
     fn emit_stmt(&mut self, stmt: &Stmt) {
         match &stmt.kind {
+            StmtKind::LetTuple { names, value } => {
+                let rhs = self.emit_expr(value);
+                let binds: Vec<String> = names
+                    .iter()
+                    .map(|n| if n == "_" { "_".to_string() } else { format!("mut {}", rs_ident(n)) })
+                    .collect();
+                self.line(&format!("let ({}) = {};", binds.join(", "), rhs));
+            }
+            StmtKind::LetStruct { struct_name, fields, value } => {
+                let rhs = self.emit_expr(value);
+                let binds: Vec<String> = fields
+                    .iter()
+                    .map(|(f, b)| {
+                        if b == "_" {
+                            format!("{}: _", rs_ident(f))
+                        } else {
+                            format!("{}: mut {}", rs_ident(f), rs_ident(b))
+                        }
+                    })
+                    .collect();
+                self.line(&format!(
+                    "let {} {{ {}, .. }} = {};",
+                    rs_ident(struct_name),
+                    binds.join(", "),
+                    rhs
+                ));
+            }
             StmtKind::Let { name, value, .. } => {
                 let ty = self.expr_type(value);
                 let val_rs = self.emit_expr(value);
@@ -310,18 +341,49 @@ impl<'a> RsCodegen<'a> {
                 }
                 self.line("}");
             }
-            StmtKind::For { var, iter, body } => {
+            StmtKind::For { index, var, iter, body } => {
+                let iter_ty = self.expr_type(iter);
                 let iter_rs = self.emit_expr(iter);
                 let bind = if var == "_" {
                     "_".to_string()
                 } else {
                     format!("mut {}", rs_ident(var))
                 };
-                self.line(&format!("for {} in {} {{", bind, iter_rs));
-                self.indent += 1;
-                self.emit_block_stmts(body);
-                self.indent -= 1;
-                self.line("}");
+                if matches!(iter_ty, Type::Map(_, _)) {
+                    let k_name = index.as_deref().unwrap_or("_");
+                    let k_bind = if k_name == "_" {
+                        "_".to_string()
+                    } else {
+                        format!("mut {}", rs_ident(k_name))
+                    };
+                    self.line(&format!("for ({}, {}) in ({}).into_entries() {{", k_bind, bind, iter_rs));
+                    self.indent += 1;
+                    self.emit_block_stmts(body);
+                    self.indent -= 1;
+                    self.line("}");
+                } else if let Some(idx) = index {
+                    let idx_tmp = self.fresh_tmp("idx");
+                    self.line(&format!("for ({}, {}) in ({}).into_iter().enumerate() {{", idx_tmp, bind, iter_rs));
+                    self.indent += 1;
+                    if idx != "_" {
+                        self.line(&format!("let mut {}: i64 = {} as i64;", rs_ident(idx), idx_tmp));
+                    }
+                    self.emit_block_stmts(body);
+                    self.indent -= 1;
+                    self.line("}");
+                } else {
+                    self.line(&format!("for {} in {} {{", bind, iter_rs));
+                    self.indent += 1;
+                    self.emit_block_stmts(body);
+                    self.indent -= 1;
+                    self.line("}");
+                }
+            }
+            StmtKind::Break => {
+                self.line("break;");
+            }
+            StmtKind::Continue => {
+                self.line("continue;");
             }
             StmtKind::While { cond, body } => {
                 self.line("loop {");
@@ -382,6 +444,21 @@ impl<'a> RsCodegen<'a> {
                 } else {
                     format!("{}.clone()", id)
                 }
+            }
+            ExprKind::NamedArg { value, .. } => self.emit_expr(value),
+            ExprKind::TupleLit(elems) => {
+                let parts: Vec<String> = elems.iter().map(|e| self.emit_expr(e)).collect();
+                format!("({})", parts.join(", "))
+            }
+            ExprKind::MapLit(entries) => {
+                let mvar = self.fresh_tmp("maplit");
+                self.line(&format!("let mut {} = aqo_rt::AqoMap::new();", mvar));
+                for (k, v) in entries {
+                    let kr = self.emit_expr(k);
+                    let vr = self.emit_expr(v);
+                    self.line(&format!("{} = {}.set({}, {});", mvar, mvar, kr, vr));
+                }
+                mvar
             }
             ExprKind::SliceLit(elems) => {
                 if elems.is_empty() {
@@ -474,7 +551,7 @@ impl<'a> RsCodegen<'a> {
                 }
                 _ => "()".to_string(),
             },
-            ExprKind::Call { callee, args } => self.emit_call(callee, args, &ty),
+            ExprKind::Call { callee, args } => self.emit_call(callee, args, &ty, expr.span),
             ExprKind::FieldAccess { object, field } => {
                 let obj = self.emit_expr(object);
                 if Self::is_copy(&ty) {
@@ -547,7 +624,7 @@ impl<'a> RsCodegen<'a> {
         }
     }
 
-    fn emit_call(&mut self, callee: &str, args: &[Expr], ret_ty: &Type) -> String {
+    fn emit_call(&mut self, callee: &str, args: &[Expr], ret_ty: &Type, call_span: crate::span::Span) -> String {
         match callee {
             "println" => {
                 let a = self.emit_expr(&args[0]);
@@ -622,6 +699,29 @@ impl<'a> RsCodegen<'a> {
             }
             "runner::mask_secret" => {
                 format!("aqo_rt::runner::mask_secret({})", self.emit_expr(&args[0]))
+            }
+            "runner::retry" => {
+                let attempts = self.emit_expr(&args[0]);
+                let backoff = self.emit_expr(&args[1]);
+                let ExprKind::Lambda { body, .. } = &args[2].kind else { unreachable!() };
+                let res_var = self.fresh_tmp("retry_r");
+                let att_var = self.fresh_tmp("retry_max");
+                let delay_var = self.fresh_tmp("retry_delay");
+                let idx_var = self.fresh_tmp("retry_i");
+                self.line(&format!("let {}: i64 = ({}).max(1);", att_var, attempts));
+                self.line(&format!("let mut {}: i64 = ({}).max(0);", delay_var, backoff));
+                self.line(&format!("let mut {}: i64 = 0;", idx_var));
+                self.line(&format!("let {} = loop {{", res_var));
+                self.indent += 1;
+                self.line(&format!("{} += 1;", idx_var));
+                let try_val = self.emit_expr(body);
+                self.line(&format!("let __r = {};", try_val));
+                self.line(&format!("if __r.is_ok() || {} >= {} {{ break __r; }}", idx_var, att_var));
+                self.line(&format!("aqo_rt::time::sleep_ms({});", delay_var));
+                self.line(&format!("{} *= 2;", delay_var));
+                self.indent -= 1;
+                self.line("};");
+                res_var
             }
             // std/sqlite
             "sqlite::exec" => {
@@ -882,6 +982,11 @@ impl<'a> RsCodegen<'a> {
             // std/time
             "time::now_unix_ms" => "aqo_rt::time::now_unix_ms()".to_string(),
             "time::now_iso" => "aqo_rt::time::now_iso()".to_string(),
+            "time::sleep_ms" => {
+                let ms = self.emit_expr(&args[0]);
+                self.line(&format!("aqo_rt::time::sleep_ms({});", ms));
+                "()".to_string()
+            }
             "time::parse_iso" => format!("aqo_rt::time::parse_iso({})", self.emit_expr(&args[0])),
             "time::format_unix" => {
                 let a = self.emit_expr(&args[0]);
@@ -906,6 +1011,12 @@ impl<'a> RsCodegen<'a> {
             "base64::decode" => format!("aqo_rt::base64::decode({})", self.emit_expr(&args[0])),
             "id::ulid" => "aqo_rt::id::ulid()".to_string(),
             "id::uuid_v4" => "aqo_rt::id::uuid_v4()".to_string(),
+            "env::require" => format!("aqo_rt::env::require({})", self.emit_expr(&args[0])),
+            "env::load_dotenv" => format!("aqo_rt::env::load_dotenv({})", self.emit_expr(&args[0])),
+            "toml::decode" => format!("aqo_rt::toml::decode({})", self.emit_expr(&args[0])),
+            "toml::encode" => format!("aqo_rt::toml::encode(&({}))", self.emit_expr(&args[0])),
+            "yaml::decode" => format!("aqo_rt::yaml::decode({})", self.emit_expr(&args[0])),
+            "yaml::encode" => format!("aqo_rt::yaml::encode(&({}))", self.emit_expr(&args[0])),
             "time::elapsed_ms" => {
                 format!("aqo_rt::time::elapsed_ms({})", self.emit_expr(&args[0]))
             }
@@ -1269,6 +1380,27 @@ impl<'a> RsCodegen<'a> {
                 let b = self.emit_expr(&args[1]);
                 format!("(({})..({})).collect::<Vec<i64>>()", a, b)
             }
+            "slice::partition" => {
+                let src = self.emit_expr(&args[0]);
+                let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
+                let left_v = self.fresh_tmp("part_t");
+                let right_v = self.fresh_tmp("part_f");
+                let p = rs_ident(&params[0]);
+                self.line(&format!("let mut {} = Vec::new();", left_v));
+                self.line(&format!("let mut {} = Vec::new();", right_v));
+                self.line(&format!("for mut {} in {} {{", p, src));
+                self.indent += 1;
+                let cond = self.emit_expr(body);
+                self.line(&format!("if {} {{ {}.push({}); }} else {{ {}.push({}); }}", cond, left_v, p, right_v, p));
+                self.indent -= 1;
+                self.line("}");
+                format!("({}, {})", left_v, right_v)
+            }
+            "slice::zip" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                format!("({}).into_iter().zip(({}).into_iter()).collect::<Vec<_>>()", a, b)
+            }
             "slice::flat_map" => {
                 let src = self.emit_expr(&args[0]);
                 let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
@@ -1435,8 +1567,14 @@ impl<'a> RsCodegen<'a> {
                         call_str
                     }
                 } else {
+                    let final_args = self
+                        .checked
+                        .resolved_calls
+                        .get(&(call_span.start, call_span.end))
+                        .cloned();
+                    let arg_slice: &[Expr] = final_args.as_deref().unwrap_or(args);
                     let mut eval_args = Vec::new();
-                    for a in args {
+                    for a in arg_slice {
                         eval_args.push(self.emit_expr(a));
                     }
                     let call_str = format!("aqo_fn_{}({})", other, eval_args.join(", "));

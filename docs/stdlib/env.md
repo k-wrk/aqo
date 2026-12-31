@@ -12,6 +12,8 @@ import std/env;
 | --- | --- | --- |
 | `env::args` | `() -> Slice[string]` | Return command-line arguments (`argv`) |
 | `env::var` | `(string) -> Option[string]` | Read an environment variable (`None` if unset) |
+| `env::require` | `(string) -> Result[string, string]` | Read a required env var or return `Err` if missing |
+| `env::load_dotenv` | `(string) -> Result[unit, string]` | Load `KEY=VALUE` pairs from a `.env` file (without overwriting existing vars) |
 | `env::cwd` | `() -> Result[string, string]` | Return the current working directory path |
 | `env::exit` | `(int) -> unit` | Terminate the process with exit status code |
 

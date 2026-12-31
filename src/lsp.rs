@@ -19,8 +19,17 @@ pub fn run_lsp() {
             "initialize" => {
                 let id = extract_json_id(&body).unwrap_or_else(|| "1".to_string());
                 let resp = format!(
-                    r#"{{"jsonrpc":"2.0","id":{},"result":{{"capabilities":{{"textDocumentSync":1}},"serverInfo":{{"name":"aqo-lsp","version":"0.1.0"}}}}}}"#,
+                    r#"{{"jsonrpc":"2.0","id":{},"result":{{"capabilities":{{"textDocumentSync":1,"completionProvider":{{"triggerCharacters":[":","/"]}}}},"serverInfo":{{"name":"aqo-lsp","version":"0.4.0"}}}}}}"#,
                     id
+                );
+                let _ = write_message(&mut writer, &resp);
+            }
+            "textDocument/completion" => {
+                let id = extract_json_id(&body).unwrap_or_else(|| "1".to_string());
+                let items = std_completions_json();
+                let resp = format!(
+                    r#"{{"jsonrpc":"2.0","id":{},"result":{{"isIncomplete":false,"items":{}}}}}"#,
+                    id, items
                 );
                 let _ = write_message(&mut writer, &resp);
             }
@@ -155,4 +164,60 @@ fn escape_json(s: &str) -> String {
         }
     }
     out
+}
+
+fn std_completions_json() -> String {
+    let entries: &[(&str, &str)] = &[
+        ("std/str", "String manipulation & parsing"),
+        ("std/slice", "Copy-on-Write slice combinators & analytics"),
+        ("std/map", "Copy-on-Write Map[string, V]"),
+        ("std/fs", "File I/O, globbing & O(1) streaming"),
+        ("std/io", "stdin / stdout / stderr"),
+        ("std/env", "CLI args, env vars & .env loading"),
+        ("std/path", "Cross-platform path helpers"),
+        ("std/csv", "Typed CSV decode/encode & streaming"),
+        ("std/json", "Typed JSON encode/decode, paths & streaming"),
+        ("std/toml", "Typed TOML decode/encode"),
+        ("std/yaml", "Typed YAML decode/encode"),
+        ("std/regex", "Linear-time regular expressions"),
+        ("std/hash", "SHA-256 & FNV-1a hashing"),
+        ("std/base64", "RFC-4648 Base64 encode/decode"),
+        ("std/id", "ULID & UUIDv4 generators"),
+        ("std/time", "Unix ms, ISO-8601 & sleep_ms"),
+        ("std/math", "Numeric utilities"),
+        ("std/http", "HTTP GET/POST/request client"),
+        ("std/sqlite", "Embedded SQLite queries"),
+        ("std/runner", "ETL runner, DLQ, dry-run & retry"),
+        ("std/tui", "Terminal UI styling, layouts, prompts & event loop"),
+        ("json::encode", "(T) -> string"),
+        ("json::encode_pretty", "(T) -> string"),
+        ("json::decode", "(string) -> Result[T, string]"),
+        ("json::stream_ndjson", "(string, |string| -> unit) -> Result[unit, string]"),
+        ("csv::decode", "(string, string) -> Result[Slice[T], string]"),
+        ("csv::encode", "(Slice[T], string) -> Result[string, string]"),
+        ("csv::stream_file", "(string, string, |Map[string, string]| -> unit) -> Result[unit, string]"),
+        ("slice::filter", "(Slice[T], |T| -> bool) -> Slice[T]"),
+        ("slice::map", "(Slice[T], |T| -> U) -> Slice[U]"),
+        ("slice::partition", "(Slice[T], |T| -> bool) -> (Slice[T], Slice[T])"),
+        ("slice::zip", "(Slice[T], Slice[U]) -> Slice[(T, U)]"),
+        ("slice::sort_by", "(Slice[T], |T| -> int) -> Slice[T]"),
+        ("slice::sort_desc_by", "(Slice[T], |T| -> int) -> Slice[T]"),
+        ("runner::retry", "(int, int, || Result[T, E]) -> Result[T, E]"),
+        ("time::sleep_ms", "(int) -> unit"),
+        ("time::now_iso", "() -> string"),
+        ("id::ulid", "() -> string"),
+        ("env::load_dotenv", "(string) -> Result[unit, string]"),
+        ("env::require", "(string) -> Result[string, string]"),
+    ];
+    let items: Vec<String> = entries
+        .iter()
+        .map(|(label, detail)| {
+            format!(
+                r#"{{"label":"{}","kind":3,"detail":"{}"}}"#,
+                escape_json(label),
+                escape_json(detail)
+            )
+        })
+        .collect();
+    format!("[{}]", items.join(","))
 }

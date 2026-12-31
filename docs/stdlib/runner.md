@@ -16,6 +16,7 @@ import std/runner;
 | `runner::dlq_path` | `() -> string` | Configured DLQ path (`AQO_DLQ_PATH`, default `"rejected.ndjson"`) |
 | `runner::dlq_write` | `(string) -> Result[unit, string]` | Append a rejected record line to the DLQ (no-op in dry-run) |
 | `runner::mask_secret` | `(string) -> string` | Mask a secret value for safe logging |
+| `runner::retry` | `(int, int, \|\| Result[T, E]) -> Result[T, E]` | Retry a fallible closure with exponential backoff (`attempts`, `backoff_ms`) |
 
 ---
 

@@ -23,9 +23,22 @@ import std/map;
 
 ---
 
-## Creating and Updating (`new`, `set`, `remove`, `merge`)
+## Creating and Updating (`#{ ... }`, `new`, `set`, `remove`, `merge`)
 
-Always provide a type annotation on `map::new()`. Because maps are Copy-on-Write, `map::set`, `map::remove`, and `map::merge` return an updated map without mutating earlier references:
+Create maps inline using the map literal syntax **`#{ "key": value }`** (or `map::new()` with a type annotation for an empty map):
+
+```rust
+let scores = #{
+    "ada": 95,
+    "grace": 98,
+};
+
+for name, score in scores {
+    println("${name} => ${score}");
+}
+```
+
+Because maps are Copy-on-Write, `map::set`, `map::remove`, and `map::merge` return an updated map without mutating earlier references:
 
 ```rust
 let base: Map[string, int] = map::new();

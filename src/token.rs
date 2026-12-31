@@ -19,6 +19,8 @@ pub enum TokenKind {
     Match,
     True,
     False,
+    Break,
+    Continue,
 
     // Identifiers & Literals
     Ident(String),
@@ -30,6 +32,7 @@ pub enum TokenKind {
     LParen,    // (
     RParen,    // )
     LBrace,    // {
+    HashLBrace,// #{
     RBrace,    // }
     LBracket,  // [
     RBracket,  // ]
@@ -46,9 +49,13 @@ pub enum TokenKind {
     PipeGt,    // |>
 
     Plus,      // +
+    PlusEq,    // +=
     Minus,     // -
+    MinusEq,   // -=
     Star,      // *
+    StarEq,    // *=
     Slash,     // /
+    SlashEq,   // /=
     Percent,   // %
 
     Eq,        // =

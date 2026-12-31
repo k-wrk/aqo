@@ -34,11 +34,38 @@ fn print_usage() {
     );
 }
 
+fn resolve_manifest_entry() -> Option<String> {
+    let content = std::fs::read_to_string("aqo.toml").ok()?;
+    for raw in content.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            if k.trim() == "entry" {
+                let val = v.trim().trim_matches('"').trim_matches('\'');
+                if !val.is_empty() {
+                    return Some(val.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
 fn main() {
-    let args: Vec<String> = env::args().collect();
+    let mut args: Vec<String> = env::args().collect();
     if args.len() >= 2 && args[1] == "lsp" {
         lsp::run_lsp();
         return;
+    }
+    if args.len() >= 2
+        && matches!(args[1].as_str(), "run" | "build" | "check" | "test" | "emit-rs" | "fmt")
+        && (args.len() == 2 || args[2].starts_with('-'))
+    {
+        if let Some(entry) = resolve_manifest_entry() {
+            args.insert(2, entry);
+        }
     }
     if args.len() < 3 {
         print_usage();

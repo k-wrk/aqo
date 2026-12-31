@@ -35,6 +35,18 @@ impl<'a> Lexer<'a> {
                 b'(' => { self.advance(); TokenKind::LParen }
                 b')' => { self.advance(); TokenKind::RParen }
                 b'{' => { self.advance(); TokenKind::LBrace }
+                b'#' => {
+                    self.advance();
+                    if self.peek() == Some(b'{') {
+                        self.advance();
+                        TokenKind::HashLBrace
+                    } else {
+                        return Err(Diagnostic::new(
+                            "unexpected '#' (did you mean '#{' for a map literal?)",
+                            Span::new(start, self.pos, line, col),
+                        ));
+                    }
+                }
                 b'}' => { self.advance(); TokenKind::RBrace }
                 b'[' => { self.advance(); TokenKind::LBracket }
                 b']' => { self.advance(); TokenKind::RBracket }
@@ -50,9 +62,33 @@ impl<'a> Lexer<'a> {
                         TokenKind::Dot
                     }
                 }
-                b'+' => { self.advance(); TokenKind::Plus }
-                b'*' => { self.advance(); TokenKind::Star }
-                b'/' => { self.advance(); TokenKind::Slash }
+                b'+' => {
+                    self.advance();
+                    if self.peek() == Some(b'=') {
+                        self.advance();
+                        TokenKind::PlusEq
+                    } else {
+                        TokenKind::Plus
+                    }
+                }
+                b'*' => {
+                    self.advance();
+                    if self.peek() == Some(b'=') {
+                        self.advance();
+                        TokenKind::StarEq
+                    } else {
+                        TokenKind::Star
+                    }
+                }
+                b'/' => {
+                    self.advance();
+                    if self.peek() == Some(b'=') {
+                        self.advance();
+                        TokenKind::SlashEq
+                    } else {
+                        TokenKind::Slash
+                    }
+                }
                 b'%' => { self.advance(); TokenKind::Percent }
                 b':' => {
                     self.advance();
@@ -68,6 +104,9 @@ impl<'a> Lexer<'a> {
                     if self.peek() == Some(b'>') {
                         self.advance();
                         TokenKind::Arrow
+                    } else if self.peek() == Some(b'=') {
+                        self.advance();
+                        TokenKind::MinusEq
                     } else {
                         TokenKind::Minus
                     }
@@ -324,6 +363,8 @@ impl<'a> Lexer<'a> {
             "for" => TokenKind::For,
             "in" => TokenKind::In,
             "while" => TokenKind::While,
+            "break" => TokenKind::Break,
+            "continue" => TokenKind::Continue,
             "return" => TokenKind::Return,
             "match" => TokenKind::Match,
             "true" => TokenKind::True,

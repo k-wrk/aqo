@@ -1,0 +1,212 @@
+import std/env;
+import std/fs;
+import std/map;
+import std/runner;
+import std/slice;
+import std/str;
+import std/time;
+import std/toml;
+import std/yaml;
+
+struct Sale {
+    id: int,
+    region: string,
+    amount: int,
+}
+
+union Verdict {
+    Accept { id: int, amount: int },
+    Reject { reason: string },
+}
+
+fn main() {
+    println("Run with: aqo test examples/ergonomics_test.aq");
+}
+
+test "struct and union field shorthand" {
+    let id = 42;
+    let region = "south";
+    let amount = 300;
+    let s = Sale { id, region, amount };
+    assert_eq(s.id, 42);
+    assert_eq(s.region, "south");
+    assert_eq(s.amount, 300);
+
+    let v = Verdict::Accept { id, amount };
+    let ok = match v {
+        Verdict::Accept { id, amount } => id == 42 && amount == 300,
+        Verdict::Reject { reason } => false,
+    };
+    assert(ok);
+}
+
+test "if-else as expression" {
+    let paused = true;
+    let label = if paused { "PAUSED" } else { "LIVE" };
+    assert_eq(label, "PAUSED");
+
+    let score = 85;
+    let grade = if score >= 90 { "A" } else if score >= 80 { "B" } else { "C" };
+    assert_eq(grade, "B");
+}
+
+test "for i, item in slice with break and continue" {
+    let nums = [10, 20, 30, 40, 50];
+    let sum = 0;
+    let idx_sum = 0;
+    for i, n in nums {
+        if i == 0 {
+            continue;
+        }
+        if n == 40 {
+            break;
+        }
+        sum += n;
+        idx_sum += i;
+    }
+    // Processes i=1 (20) and i=2 (30)
+    assert_eq(sum, 50);
+    assert_eq(idx_sum, 3);
+}
+
+test "compound assignment operators (+=, -=, *=, /=)" {
+    let x = 10;
+    x += 5;
+    assert_eq(x, 15);
+    x -= 3;
+    assert_eq(x, 12);
+    x *= 2;
+    assert_eq(x, 24);
+    x /= 4;
+    assert_eq(x, 6);
+}
+
+fn split_pair(n: int) -> (int, int) {
+    return (n, n * 2);
+}
+
+fn connect(host: string, port: int = 5432, tls: bool = true) -> string {
+    let scheme = if tls { "https" } else { "http" };
+    return "${scheme}://${host}:${port}";
+}
+
+test "tuples and let-tuple destructuring" {
+    let (a, b) = split_pair(21);
+    assert_eq(a, 21);
+    assert_eq(b, 42);
+}
+
+test "let-struct destructuring" {
+    let s = Sale { id: 7, region: "north", amount: 500 };
+    let Sale { id, amount, .. } = s;
+    assert_eq(id, 7);
+    assert_eq(amount, 500);
+}
+
+test "default parameters and static named arguments" {
+    assert_eq(connect("db.local"), "https://db.local:5432");
+    assert_eq(connect("db.local", tls: false), "http://db.local:5432");
+    assert_eq(connect(port: 3306, host: "mysql.local", tls: false), "http://mysql.local:3306");
+}
+
+test "slice::partition and slice::zip" {
+    let sales = [
+        Sale { id: 1, region: "south", amount: 150 },
+        Sale { id: 2, region: "north", amount: -20 },
+        Sale { id: 3, region: "south", amount: 300 },
+        Sale { id: 4, region: "west",  amount: 0   },
+    ];
+    let (valid, invalid) = sales |> slice::partition(|s| s.amount > 0);
+    assert_eq(slice::len(valid), 2);
+    assert_eq(slice::len(invalid), 2);
+
+    let names = ["Ana", "Beto"];
+    let scores = [95, 88];
+    let pairs = slice::zip(names, scores);
+    assert_eq(slice::len(pairs), 2);
+    let (n0, s0) = pairs[0];
+    assert_eq(n0, "Ana");
+    assert_eq(s0, 95);
+}
+
+test "map literal and for k, v in map" {
+    let totals = #{
+        "south": 300,
+        "north": 150,
+    };
+    assert_eq(map::len(totals), 2);
+    assert_eq(map::get_or(totals, "south", 0), 300);
+
+    let sum = 0;
+    let key_count = 0;
+    for region, total in totals {
+        sum += total;
+        key_count += 1;
+    }
+    assert_eq(sum, 450);
+    assert_eq(key_count, 2);
+}
+
+struct AppConfig {
+    name: string,
+    port: int,
+    debug: bool,
+}
+
+test "env::load_dotenv, env::require, std/toml, and std/yaml" {
+    let env_path = "/tmp/aqo_test_dotenv.env";
+    let _ = fs::write_string(env_path, "# comment\nAQO_TEST_HOST=\"localhost\"\nAQO_TEST_PORT=8080\n");
+    assert(res::is_ok(env::load_dotenv(env_path)));
+    assert_eq(res::unwrap_or(env::require("AQO_TEST_HOST"), ""), "localhost");
+    assert(!res::is_ok(env::require("AQO_DEFINITELY_MISSING_VAR_XYZ")));
+    let _ = fs::remove(env_path);
+
+    let toml_raw = """
+name = "aqo-etl"
+port = 5432
+debug = true
+""";
+    let t_dec: Result[AppConfig, string] = toml::decode(toml_raw);
+    assert(res::is_ok(t_dec));
+    let cfg = res::unwrap_or(t_dec, AppConfig { name: "", port: 0, debug: false });
+    assert_eq(cfg.name, "aqo-etl");
+    assert_eq(cfg.port, 5432);
+    assert(cfg.debug);
+    let t_enc = toml::encode(cfg);
+    assert(str::contains(res::unwrap_or(t_enc, ""), "aqo-etl"));
+
+    let yaml_raw = """
+name: aqo-cloud
+port: 8080
+debug: false
+""";
+    let y_dec: Result[AppConfig, string] = yaml::decode(yaml_raw);
+    assert(res::is_ok(y_dec));
+    let ycfg = res::unwrap_or(y_dec, AppConfig { name: "", port: 0, debug: true });
+    assert_eq(ycfg.name, "aqo-cloud");
+    assert_eq(ycfg.port, 8080);
+    assert(!ycfg.debug);
+    let y_enc = yaml::encode(ycfg);
+    assert(str::contains(res::unwrap_or(y_enc, ""), "aqo-cloud"));
+}
+
+fn flaky_call(attempt: int) -> Result[int, string] {
+    if attempt < 2 {
+        return Err("transient");
+    }
+    return Ok(42);
+}
+
+test "time::sleep_ms and runner::retry" {
+    let t0 = time::now_unix_ms();
+    time::sleep_ms(10);
+    assert(time::elapsed_ms(t0) >= 5);
+
+    let tries = 0;
+    let res = runner::retry(3, 5, || {
+        tries += 1;
+        flaky_call(tries)
+    });
+    assert_eq(res::unwrap_or(res, 0), 42);
+    assert_eq(tries, 2);
+}

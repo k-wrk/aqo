@@ -2,7 +2,26 @@
 
 `Map[string, V]` is Aqo's immutable, Copy-on-Write key-value dictionary. It is ideal for `GROUP BY` aggregations, frequency counts, deduplication, and in-memory lookup tables.
 
-## Creating and Updating Maps
+## Creating Maps (`#{ ... }` & `map::new()`)
+
+Use the map literal syntax **`#{ "key": value }`** for inline maps, or `map::new()` with a type annotation for an empty map:
+
+```rust
+import std/map;
+
+fn main() {
+    let totals = #{
+        "south": 300,
+        "north": 150,
+    };
+
+    for region, total in totals {
+        println("${region} => ${total}");
+    }
+}
+```
+
+## Updating Maps (Copy-on-Write)
 
 Import `std/map` and annotate the map type when calling `map::new()`:
 

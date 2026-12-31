@@ -4,7 +4,7 @@
 
 ## Full Context
 
-- [Full Documentation (llms-full.txt)](./llms-full.txt): Complete Aqo v0.3.0 language reference, standard library, and examples in a single file.
+- [Full Documentation (llms-full.txt)](./llms-full.txt): Complete Aqo v0.4.0 language reference, standard library, and examples in a single file.
 
 ## The Book
 
@@ -63,6 +63,8 @@
 - [std/math](./stdlib/math.md)
 - [std/process](./stdlib/process.md)
 - [std/json](./stdlib/json.md)
+- [std/toml](./stdlib/toml.md)
+- [std/yaml](./stdlib/yaml.md)
 - [std/compress](./stdlib/compress.md)
 - [std/xlsx](./stdlib/xlsx.md)
 - [std/parquet](./stdlib/parquet.md)
