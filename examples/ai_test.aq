@@ -1,0 +1,82 @@
+import std/ai;
+import std/fs;
+import std/slice;
+import std/str;
+
+struct Invoice {
+    vendor: string,
+    total_cents: int,
+}
+
+fn main() {
+    println("Run with: aqo test examples/ai_test.aq");
+}
+
+test "ai::similarity, ai::chunk_text, and ai::estimate_tokens" {
+    let sim_same = ai::similarity([1.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    assert(sim_same > 0.99);
+
+    let sim_orth = ai::similarity([1.0, 0.0], [0.0, 1.0]);
+    assert(sim_orth == 0.0);
+
+    let chunks = ai::chunk_text("abcdefghij", 4, 1);
+    assert_eq(slice::len(chunks), 3);
+    assert_eq(chunks[0], "abcd");
+    assert_eq(chunks[1], "defg");
+    assert_eq(chunks[2], "ghij");
+
+    let tokens = ai::estimate_tokens("Hello from Aqo!");
+    assert(tokens >= 3 && tokens <= 5);
+}
+
+test "token optimizers: ai::compact, ai::truncate_tokens, ai::compact_json" {
+    let noisy = "INFO   start\n\n\nWARN  retry\nWARN  retry\nWARN  retry\nERR   failed";
+    let compacted = ai::compact(noisy);
+    assert(str::contains(compacted, "repeated 3x"));
+    assert(str::contains(compacted, "ERR failed"));
+
+    let long_txt = "HEADER_START 0123456789 0123456789 0123456789 0123456789 0123456789 ERROR_END";
+    let trunc = ai::truncate_tokens(long_txt, 12);
+    assert(str::contains(trunc, "HEADER"));
+    assert(str::contains(trunc, "ERROR_END"));
+    assert(str::contains(trunc, "truncated"));
+
+    let bloated = "{ \"id\": 1, \"note\": null, \"empty\": \"\", \"region\": \"south\" }";
+    let slim = ai::compact_json(bloated);
+    assert(!str::contains(slim, "null"));
+    assert(!str::contains(slim, "empty"));
+    assert(str::contains(slim, "\"region\":\"south\""));
+}
+
+test "ai::chat and ai::extract named args type-check and return Err on unreachable endpoint" {
+    let r1 = ai::chat(
+        url: "http://127.0.0.1:1/v1",
+        model: "llama3.2",
+        prompt: "hi",
+    );
+    assert(!res::is_ok(r1));
+
+    let r2: Result[Invoice, string] = ai::extract(
+        url: "http://127.0.0.1:1/v1",
+        model: "llama3.2",
+        system: "Return JSON",
+        prompt: "Latam 420",
+        retries: 2,
+    );
+    assert(!res::is_ok(r2));
+
+    let db = "/tmp/aqo_ai_cache_test.db";
+    let _ = fs::remove(db);
+    let r3 = ai::chat_cached(
+        cache_db: db,
+        tag: "invoices",
+        expire: 3600,
+        url: "http://127.0.0.1:1/v1",
+        model: "llama3.2",
+        prompt: "hi",
+    );
+    assert(!res::is_ok(r3));
+    assert(res::is_ok(ai::cache_clear_tag(db, "invoices")));
+    assert(res::is_ok(ai::cache_clear(db)));
+    let _ = fs::remove(db);
+}

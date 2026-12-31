@@ -15,6 +15,10 @@ import std/fs;
 | `fs::append_string` | `(string, string) -> Result[unit, string]` | Append string to end of file |
 | `fs::exists` | `(string) -> bool` | Check if file or directory exists |
 | `fs::remove` | `(string) -> Result[unit, string]` | Delete a file |
+| `fs::mkdir` | `(string, recursive: bool = false) -> Result[unit, string]` | Create a directory (`recursive: true` = `mkdir -p`) |
+| `fs::copy` | `(string, string) -> Result[unit, string]` | Copy a file from `src` to `dst` |
+| `fs::rename` | `(string, string) -> Result[unit, string]` | Rename or atomically move a file |
+| `fs::chmod` | `(string, string) -> Result[unit, string]` | Set Unix octal permissions (e.g. `"600"`, `"755"`) |
 | `fs::read_lines` | `(string) -> Result[Slice[string], string]` | Read all lines into a slice |
 | `fs::write_lines` | `(string, Slice[string]) -> Result[unit, string]` | Write a slice of lines to a file |
 | `fs::each_line` | `(string, \|string\| -> unit) -> Result[unit, string]` | Stream file line-by-line ($O(1)$ memory) |

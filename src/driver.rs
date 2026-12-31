@@ -110,6 +110,10 @@ fn detect_rt_features(checked: &CheckedProgram, rs_code: &str) -> Vec<&'static s
                 "std/http" => {
                     features.insert("http");
                 }
+                "std/ai" => {
+                    features.insert("http");
+                    features.insert("sqlite");
+                }
                 "std/compress" => {
                     features.insert("compress");
                 }

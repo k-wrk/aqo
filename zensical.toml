@@ -99,8 +99,10 @@ nav = [
             { "std/mongo" = "stdlib/mongo.md" },
             { "std/s3" = "stdlib/s3.md" },
             { "std/http" = "stdlib/http.md" },
+            { "std/ssh" = "stdlib/ssh.md" },
         ] },
         { "Workflow & UI" = [
+            { "std/ai" = "stdlib/ai.md" },
             { "std/runner" = "stdlib/runner.md" },
             { "std/tui" = "stdlib/tui.md" },
         ] },

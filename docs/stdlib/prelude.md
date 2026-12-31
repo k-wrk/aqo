@@ -21,13 +21,13 @@ The **Prelude** is automatically imported into every Aqo file. It provides Aqo's
 | `bool_to_string` | `(bool) -> string` | Convert `bool` to `"true"` / `"false"` |
 | `assert` | `(bool) -> unit` | Fail test if condition is `false` |
 | `assert_eq` | `(T, T) -> unit` | Fail test if `a != b` |
-| `opt::unwrap_or` | `(Option[T], T) -> T` | Unwrap `Some` or return default |
-| `opt::is_some` | `(Option[T]) -> bool` | `true` if `Some` |
-| `opt::map` | `(Option[T], \|T\| -> U) -> Option[U]` | Transform `Some` value, preserving `None` |
-| `res::unwrap_or` | `(Result[T, E], T) -> T` | Unwrap `Ok` or return default |
-| `res::is_ok` | `(Result[T, E]) -> bool` | `true` if `Ok` |
-| `res::map` | `(Result[T, E], \|T\| -> U) -> Result[U, E]` | Transform `Ok` value, preserving `Err` |
-| `res::map_err` | `(Result[T, E], \|E\| -> F) -> Result[T, F]` | Transform `Err` value, preserving `Ok` |
+| `option::unwrap_or` | `(Option[T], T) -> T` | Unwrap `Some` or return default |
+| `option::is_some` | `(Option[T]) -> bool` | `true` if `Some` |
+| `option::map` | `(Option[T], \|T\| -> U) -> Option[U]` | Transform `Some` value, preserving `None` |
+| `result::unwrap_or` | `(Result[T, E], T) -> T` | Unwrap `Ok` or return default |
+| `result::is_ok` | `(Result[T, E]) -> bool` | `true` if `Ok` |
+| `result::map` | `(Result[T, E], \|T\| -> U) -> Result[U, E]` | Transform `Ok` value, preserving `Err` |
+| `result::map_err` | `(Result[T, E], \|E\| -> F) -> Result[T, F]` | Transform `Err` value, preserving `Ok` |
 
 ---
 
@@ -65,20 +65,20 @@ test "assertions" {
 }
 ```
 
-## `Option` & `Result` Helpers (`opt::*`, `res::*`)
+## `Option` & `Result` Helpers (`option::*`, `result::*`)
 
-When you want a concise fallback without writing a full `match` block:
+When you want a concise fallback or transformation without writing a full `match` block (short aliases `opt::*` and `res::*` are also supported):
 
 ```rust
 let maybe_port: Option[int] = None;
-let port = opt::unwrap_or(maybe_port, 8080); // 8080
-let has_port = opt::is_some(maybe_port);     // false
+let port = option::unwrap_or(maybe_port, 8080); // 8080
+let has_port = option::is_some(maybe_port);     // false
 ```
 
 ```rust
 let parsed: Result[int, string] = Err("invalid");
-let safe_val = res::unwrap_or(parsed, 0); // 0
-let succeeded = res::is_ok(parsed);       // false
+let safe_val = result::unwrap_or(parsed, 0); // 0
+let succeeded = result::is_ok(parsed);       // false
 ```
 
 ---
@@ -95,11 +95,11 @@ fn divide(a: int, b: int) -> Result[int, string] {
 
 fn main() {
     let maybe_port: Option[int] = None;
-    let port = opt::unwrap_or(maybe_port, 8080);
+    let port = option::unwrap_or(maybe_port, 8080);
     println("Listening on port " + int_to_string(port));
 
     let outcome = divide(42, 6);
-    println("Success: " + bool_to_string(res::is_ok(outcome)));
+    println("Success: " + bool_to_string(result::is_ok(outcome)));
 
     match outcome {
         Ok(value) => println("Result: " + int_to_string(value)),

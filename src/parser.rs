@@ -903,6 +903,25 @@ impl Parser {
                         if self.eat(&TokenKind::LParen) {
                             let mut args = Vec::new();
                             while !self.check(&TokenKind::RParen) && !self.is_eof() {
+                                if let TokenKind::Ident(_) = self.peek_kind() {
+                                    if matches!(self.peek_next_kind(), Some(TokenKind::Colon)) {
+                                        let (aname, aspan) = self.expect_ident()?;
+                                        self.expect(TokenKind::Colon)?;
+                                        let aval = self.parse_expr()?;
+                                        let sp = aspan.merge(aval.span);
+                                        args.push(Expr {
+                                            kind: ExprKind::NamedArg {
+                                                name: aname,
+                                                value: Box::new(aval),
+                                            },
+                                            span: sp,
+                                        });
+                                        if !self.eat(&TokenKind::Comma) {
+                                            break;
+                                        }
+                                        continue;
+                                    }
+                                }
                                 args.push(self.parse_expr()?);
                                 if !self.eat(&TokenKind::Comma) {
                                     break;
@@ -1018,6 +1037,25 @@ impl Parser {
         allow_struct: bool,
     ) -> Result<Expr, Diagnostic> {
         if self.eat(&TokenKind::LParen) {
+            if self.check(&TokenKind::RParen) {
+                let end = self.advance().span;
+                let unit_expr = Expr {
+                    kind: ExprKind::Block(Block {
+                        stmts: Vec::new(),
+                        tail: None,
+                        span: end,
+                    }),
+                    span: end,
+                };
+                return Ok(Expr {
+                    kind: ExprKind::VariantLit {
+                        union_name,
+                        variant,
+                        payload: VariantInit::Tuple(Box::new(unit_expr)),
+                    },
+                    span: start.merge(end),
+                });
+            }
             let val = self.parse_expr()?;
             let end = self.expect(TokenKind::RParen)?.span;
             Ok(Expr {

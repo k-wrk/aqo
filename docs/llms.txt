@@ -4,7 +4,7 @@
 
 ## Full Context
 
-- [Full Documentation (llms-full.txt)](./llms-full.txt): Complete Aqo v0.6.0 language reference, standard library, and examples in a single file.
+- [Full Documentation (llms-full.txt)](./llms-full.txt): Complete Aqo v0.7.0 language reference, standard library, and examples in a single file.
 
 ## The Book
 
@@ -74,6 +74,8 @@
 - [std/mongo](./stdlib/mongo.md)
 - [std/s3](./stdlib/s3.md)
 - [std/http](./stdlib/http.md)
+- [std/ssh](./stdlib/ssh.md)
+- [std/ai](./stdlib/ai.md)
 - [std/runner](./stdlib/runner.md)
 - [std/tui](./stdlib/tui.md)
 

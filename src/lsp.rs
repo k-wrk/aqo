@@ -19,7 +19,7 @@ pub fn run_lsp() {
             "initialize" => {
                 let id = extract_json_id(&body).unwrap_or_else(|| "1".to_string());
                 let resp = format!(
-                    r#"{{"jsonrpc":"2.0","id":{},"result":{{"capabilities":{{"textDocumentSync":1,"completionProvider":{{"triggerCharacters":[":","/"]}}}},"serverInfo":{{"name":"aqo-lsp","version":"0.6.0"}}}}}}"#,
+                    r#"{{"jsonrpc":"2.0","id":{},"result":{{"capabilities":{{"textDocumentSync":1,"completionProvider":{{"triggerCharacters":[":","/"]}}}},"serverInfo":{{"name":"aqo-lsp","version":"0.7.0"}}}}}}"#,
                     id
                 );
                 let _ = write_message(&mut writer, &resp);

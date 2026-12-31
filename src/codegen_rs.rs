@@ -922,14 +922,14 @@ impl<'a> RsCodegen<'a> {
                 let fn_name = callee.strip_prefix("fs::").unwrap();
                 format!("aqo_rt::fs::{}({}, {})", fn_name, a, b)
             }
-            // opt / res
-            "opt::unwrap_or" => {
+            // option / result
+            "option::unwrap_or" | "opt::unwrap_or" => {
                 let o = self.emit_expr(&args[0]);
                 let d = self.emit_expr(&args[1]);
                 format!("({}).unwrap_or({})", o, d)
             }
-            "opt::is_some" => format!("({}).is_some()", self.emit_expr(&args[0])),
-            "opt::map" => {
+            "option::is_some" | "opt::is_some" => format!("({}).is_some()", self.emit_expr(&args[0])),
+            "option::map" | "opt::map" => {
                 let o = self.emit_expr(&args[0]);
                 let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
                 let p = rs_ident(&params[0]);
@@ -942,7 +942,7 @@ impl<'a> RsCodegen<'a> {
                 self.line("});");
                 tmp
             }
-            "res::map" => {
+            "result::map" | "res::map" => {
                 let r = self.emit_expr(&args[0]);
                 let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
                 let p = rs_ident(&params[0]);
@@ -955,7 +955,7 @@ impl<'a> RsCodegen<'a> {
                 self.line("});");
                 tmp
             }
-            "res::map_err" => {
+            "result::map_err" | "res::map_err" => {
                 let r = self.emit_expr(&args[0]);
                 let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
                 let p = rs_ident(&params[0]);
@@ -968,12 +968,12 @@ impl<'a> RsCodegen<'a> {
                 self.line("});");
                 tmp
             }
-            "res::unwrap_or" => {
+            "result::unwrap_or" | "res::unwrap_or" => {
                 let r = self.emit_expr(&args[0]);
                 let d = self.emit_expr(&args[1]);
                 format!("({}).unwrap_or({})", r, d)
             }
-            "res::is_ok" => format!("({}).is_ok()", self.emit_expr(&args[0])),
+            "result::is_ok" | "res::is_ok" => format!("({}).is_ok()", self.emit_expr(&args[0])),
             // std/io
             "io::read_line" => "aqo_rt::io::read_line()".to_string(),
             "io::read_stdin" => "aqo_rt::io::read_stdin()".to_string(),
@@ -1036,11 +1036,124 @@ impl<'a> RsCodegen<'a> {
             "id::ulid" => "aqo_rt::id::ulid()".to_string(),
             "id::uuid_v4" => "aqo_rt::id::uuid_v4()".to_string(),
             "env::require" => format!("aqo_rt::env::require({})", self.emit_expr(&args[0])),
+            "env::set" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                self.line(&format!("aqo_rt::env::set({}, {});", a, b));
+                "()".to_string()
+            }
+            "fs::mkdir" => {
+                let final_args = self.checked.resolved_calls.get(&(call_span.start, call_span.end)).cloned();
+                let sl: &[Expr] = final_args.as_deref().unwrap_or(args);
+                let a = self.emit_expr(&sl[0]);
+                let b = self.emit_expr(&sl[1]);
+                format!("aqo_rt::fs::mkdir({}, {})", a, b)
+            }
+            "fs::copy" | "fs::rename" | "fs::chmod" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                let fn_name = callee.strip_prefix("fs::").unwrap();
+                format!("aqo_rt::fs::{}({}, {})", fn_name, a, b)
+            }
+            "process::stream" => {
+                let final_args = self.checked.resolved_calls.get(&(call_span.start, call_span.end)).cloned();
+                let sl: &[Expr] = final_args.as_deref().unwrap_or(args);
+                let a = self.emit_expr(&sl[0]);
+                let b = self.emit_expr(&sl[1]);
+                format!("aqo_rt::process::stream({}, {})", a, b)
+            }
+            "process::which" => format!("aqo_rt::process::which({})", self.emit_expr(&args[0])),
             "env::load_dotenv" => format!("aqo_rt::env::load_dotenv({})", self.emit_expr(&args[0])),
             "toml::decode" => format!("aqo_rt::toml::decode({})", self.emit_expr(&args[0])),
             "toml::encode" => format!("aqo_rt::toml::encode(&({}))", self.emit_expr(&args[0])),
             "yaml::decode" => format!("aqo_rt::yaml::decode({})", self.emit_expr(&args[0])),
             "yaml::encode" => format!("aqo_rt::yaml::encode(&({}))", self.emit_expr(&args[0])),
+            "ssh::exec" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                format!("aqo_rt::ssh::exec({}, {})", a, b)
+            }
+            "ssh::upload" | "ssh::download" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                let c = self.emit_expr(&args[2]);
+                let fn_name = callee.strip_prefix("ssh::").unwrap();
+                format!("aqo_rt::ssh::{}({}, {}, {})", fn_name, a, b, c)
+            }
+            "ai::chat" => {
+                let final_args = self.checked.resolved_calls.get(&(call_span.start, call_span.end)).cloned();
+                let sl: &[Expr] = final_args.as_deref().unwrap_or(args);
+                let a0 = self.emit_expr(&sl[0]);
+                let a1 = self.emit_expr(&sl[1]);
+                let a2 = self.emit_expr(&sl[2]);
+                let a3 = self.emit_expr(&sl[3]);
+                let a4 = self.emit_expr(&sl[4]);
+                format!("aqo_rt::ai::chat({}, {}, {}, {}, {})", a0, a1, a2, a3, a4)
+            }
+            "ai::extract" => {
+                let final_args = self.checked.resolved_calls.get(&(call_span.start, call_span.end)).cloned();
+                let sl: &[Expr] = final_args.as_deref().unwrap_or(args);
+                let a0 = self.emit_expr(&sl[0]);
+                let a1 = self.emit_expr(&sl[1]);
+                let a2 = self.emit_expr(&sl[2]);
+                let a3 = self.emit_expr(&sl[3]);
+                let a4 = self.emit_expr(&sl[4]);
+                let a5 = self.emit_expr(&sl[5]);
+                format!("aqo_rt::ai::extract({}, {}, {}, {}, {}, {})", a0, a1, a2, a3, a4, a5)
+            }
+            "ai::chat_cached" => {
+                let final_args = self.checked.resolved_calls.get(&(call_span.start, call_span.end)).cloned();
+                let sl: &[Expr] = final_args.as_deref().unwrap_or(args);
+                let a0 = self.emit_expr(&sl[0]);
+                let a1 = self.emit_expr(&sl[1]);
+                let a2 = self.emit_expr(&sl[2]);
+                let a3 = self.emit_expr(&sl[3]);
+                let a4 = self.emit_expr(&sl[4]);
+                let a5 = self.emit_expr(&sl[5]);
+                let a6 = self.emit_expr(&sl[6]);
+                let a7 = self.emit_expr(&sl[7]);
+                format!("aqo_rt::ai::chat_cached({}, {}, {}, {}, {}, {}, {}, {})", a0, a1, a2, a3, a4, a5, a6, a7)
+            }
+            "ai::cache_clear" => format!("aqo_rt::ai::cache_clear({})", self.emit_expr(&args[0])),
+            "ai::cache_clear_tag" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                format!("aqo_rt::ai::cache_clear_tag({}, {})", a, b)
+            }
+            "ai::embed" => {
+                let final_args = self.checked.resolved_calls.get(&(call_span.start, call_span.end)).cloned();
+                let sl: &[Expr] = final_args.as_deref().unwrap_or(args);
+                let a0 = self.emit_expr(&sl[0]);
+                let a1 = self.emit_expr(&sl[1]);
+                let a2 = self.emit_expr(&sl[2]);
+                let a3 = self.emit_expr(&sl[3]);
+                format!("aqo_rt::ai::embed({}, {}, {}, {})", a0, a1, a2, a3)
+            }
+            "ai::similarity" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                format!("aqo_rt::ai::similarity({}, {})", a, b)
+            }
+            "ai::chunk_text" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                let c = self.emit_expr(&args[2]);
+                format!("aqo_rt::ai::chunk_text({}, {}, {})", a, b, c)
+            }
+            "ai::estimate_tokens" => {
+                format!("aqo_rt::ai::estimate_tokens({})", self.emit_expr(&args[0]))
+            }
+            "ai::compact" => {
+                format!("aqo_rt::ai::compact({})", self.emit_expr(&args[0]))
+            }
+            "ai::compact_json" => {
+                format!("aqo_rt::ai::compact_json({})", self.emit_expr(&args[0]))
+            }
+            "ai::truncate_tokens" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                format!("aqo_rt::ai::truncate_tokens({}, {})", a, b)
+            }
             "time::elapsed_ms" => {
                 format!("aqo_rt::time::elapsed_ms({})", self.emit_expr(&args[0]))
             }
@@ -1062,7 +1175,13 @@ impl<'a> RsCodegen<'a> {
                 format!("aqo_rt::math::clamp({}, {}, {})", a, b, c)
             }
             // std/process
-            "process::run" => format!("aqo_rt::process::run({})", self.emit_expr(&args[0])),
+            "process::run" => {
+                let final_args = self.checked.resolved_calls.get(&(call_span.start, call_span.end)).cloned();
+                let sl: &[Expr] = final_args.as_deref().unwrap_or(args);
+                let a = self.emit_expr(&sl[0]);
+                let b = self.emit_expr(&sl[1]);
+                format!("aqo_rt::process::run({}, {})", a, b)
+            }
             // std/http
             "http::get" => format!("aqo_rt::http::get({})", self.emit_expr(&args[0])),
             "http::post_json" => {
@@ -1513,31 +1632,181 @@ impl<'a> RsCodegen<'a> {
                 map_var
             }
             "slice::filter" => {
-                let src = self.emit_expr(&args[0]);
-                let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
+                let final_args = self.checked.resolved_calls.get(&(call_span.start, call_span.end)).cloned();
+                let sl: &[Expr] = final_args.as_deref().unwrap_or(args);
+                let src = self.emit_expr(&sl[0]);
+                let ExprKind::Lambda { params, body } = &sl[1].kind else { unreachable!() };
                 let out_var = self.fresh_tmp("fout");
                 let p = rs_ident(&params[0]);
-                self.line(&format!("let mut {}: {} = Vec::new();", out_var, self.rs_type(ret_ty)));
-                self.line(&format!("for mut {} in {} {{", p, src));
-                self.indent += 1;
-                let cond = self.emit_expr(body);
-                self.line(&format!("if {} {{ {}.push({}); }}", cond, out_var, p));
-                self.indent -= 1;
-                self.line("}");
+                if sl.len() == 3 {
+                    let workers = self.emit_expr(&sl[2]);
+                    self.line(&format!("let {}: {} = {{", out_var, self.rs_type(ret_ty)));
+                    self.indent += 1;
+                    self.line(&format!("let __src = {};", src));
+                    self.line(&format!("let __w = ({}).max(1) as usize;", workers));
+                    self.line("if __src.is_empty() { Vec::new() } else {");
+                    self.indent += 1;
+                    self.line("let __cs = (__src.len() + __w - 1) / __w;");
+                    self.line("let mut __it = __src.into_iter();");
+                    self.line("let mut __chunks = Vec::new();");
+                    self.line("loop { let __c: Vec<_> = __it.by_ref().take(__cs).collect(); if __c.is_empty() { break; } __chunks.push(__c); }");
+                    self.line("std::thread::scope(|__aqo_s| {");
+                    self.indent += 1;
+                    self.line("let __handles: Vec<_> = __chunks.into_iter().map(|__chunk| __aqo_s.spawn(move || {");
+                    self.indent += 1;
+                    self.line("let mut __local = Vec::new();");
+                    self.line(&format!("for mut {} in __chunk {{", p));
+                    self.indent += 1;
+                    let cond = self.emit_expr(body);
+                    self.line(&format!("if {} {{ __local.push({}); }}", cond, p));
+                    self.indent -= 1;
+                    self.line("}");
+                    self.line("__local");
+                    self.indent -= 1;
+                    self.line("})).collect();");
+                    self.line("let mut __res = Vec::new();");
+                    self.line("for __h in __handles { __res.extend(__h.join().unwrap()); }");
+                    self.line("__res");
+                    self.indent -= 1;
+                    self.line("})");
+                    self.indent -= 1;
+                    self.line("}");
+                    self.indent -= 1;
+                    self.line("};");
+                } else {
+                    self.line(&format!("let mut {}: {} = Vec::new();", out_var, self.rs_type(ret_ty)));
+                    self.line(&format!("for mut {} in {} {{", p, src));
+                    self.indent += 1;
+                    let cond = self.emit_expr(body);
+                    self.line(&format!("if {} {{ {}.push({}); }}", cond, out_var, p));
+                    self.indent -= 1;
+                    self.line("}");
+                }
                 out_var
             }
             "slice::map" => {
-                let src = self.emit_expr(&args[0]);
-                let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
+                let final_args = self.checked.resolved_calls.get(&(call_span.start, call_span.end)).cloned();
+                let sl: &[Expr] = final_args.as_deref().unwrap_or(args);
+                let src = self.emit_expr(&sl[0]);
+                let ExprKind::Lambda { params, body } = &sl[1].kind else { unreachable!() };
                 let out_var = self.fresh_tmp("mout");
                 let p = rs_ident(&params[0]);
-                self.line(&format!("let mut {}: {} = Vec::new();", out_var, self.rs_type(ret_ty)));
-                self.line(&format!("for mut {} in {} {{", p, src));
+                if sl.len() == 3 {
+                    let workers = self.emit_expr(&sl[2]);
+                    self.line(&format!("let {}: {} = {{", out_var, self.rs_type(ret_ty)));
+                    self.indent += 1;
+                    self.line(&format!("let __src = {};", src));
+                    self.line(&format!("let __w = ({}).max(1) as usize;", workers));
+                    self.line("if __src.is_empty() { Vec::new() } else {");
+                    self.indent += 1;
+                    self.line("let __cs = (__src.len() + __w - 1) / __w;");
+                    self.line("let mut __it = __src.into_iter();");
+                    self.line("let mut __chunks = Vec::new();");
+                    self.line("loop { let __c: Vec<_> = __it.by_ref().take(__cs).collect(); if __c.is_empty() { break; } __chunks.push(__c); }");
+                    self.line("std::thread::scope(|__aqo_s| {");
+                    self.indent += 1;
+                    self.line("let __handles: Vec<_> = __chunks.into_iter().map(|__chunk| __aqo_s.spawn(move || {");
+                    self.indent += 1;
+                    self.line("let mut __local = Vec::with_capacity(__chunk.len());");
+                    self.line(&format!("for mut {} in __chunk {{", p));
+                    self.indent += 1;
+                    let mv = self.emit_expr(body);
+                    self.line(&format!("__local.push({});", mv));
+                    self.indent -= 1;
+                    self.line("}");
+                    self.line("__local");
+                    self.indent -= 1;
+                    self.line("})).collect();");
+                    self.line("let mut __res = Vec::new();");
+                    self.line("for __h in __handles { __res.extend(__h.join().unwrap()); }");
+                    self.line("__res");
+                    self.indent -= 1;
+                    self.line("})");
+                    self.indent -= 1;
+                    self.line("}");
+                    self.indent -= 1;
+                    self.line("};");
+                } else {
+                    self.line(&format!("let mut {}: {} = Vec::new();", out_var, self.rs_type(ret_ty)));
+                    self.line(&format!("for mut {} in {} {{", p, src));
+                    self.indent += 1;
+                    let mv = self.emit_expr(body);
+                    self.line(&format!("{}.push({});", out_var, mv));
+                    self.indent -= 1;
+                    self.line("}");
+                }
+                out_var
+            }
+            "slice::each" => {
+                let final_args = self.checked.resolved_calls.get(&(call_span.start, call_span.end)).cloned();
+                let sl: &[Expr] = final_args.as_deref().unwrap_or(args);
+                let src = self.emit_expr(&sl[0]);
+                let ExprKind::Lambda { params, body } = &sl[1].kind else { unreachable!() };
+                let p = rs_ident(&params[0]);
+                if sl.len() == 3 {
+                    let workers = self.emit_expr(&sl[2]);
+                    self.line("{");
+                    self.indent += 1;
+                    self.line(&format!("let __src = {};", src));
+                    self.line(&format!("let __w = ({}).max(1) as usize;", workers));
+                    self.line("if !__src.is_empty() {");
+                    self.indent += 1;
+                    self.line("let __cs = (__src.len() + __w - 1) / __w;");
+                    self.line("let mut __it = __src.into_iter();");
+                    self.line("let mut __chunks = Vec::new();");
+                    self.line("loop { let __c: Vec<_> = __it.by_ref().take(__cs).collect(); if __c.is_empty() { break; } __chunks.push(__c); }");
+                    self.line("std::thread::scope(|__aqo_s| {");
+                    self.indent += 1;
+                    self.line("let __handles: Vec<_> = __chunks.into_iter().map(|__chunk| __aqo_s.spawn(move || {");
+                    self.indent += 1;
+                    self.line(&format!("for mut {} in __chunk {{", p));
+                    self.indent += 1;
+                    let ev = self.emit_expr(body);
+                    self.line(&format!("let _ = {};", ev));
+                    self.indent -= 1;
+                    self.line("}");
+                    self.indent -= 1;
+                    self.line("})).collect();");
+                    self.line("for __h in __handles { __h.join().unwrap(); }");
+                    self.indent -= 1;
+                    self.line("});");
+                    self.indent -= 1;
+                    self.line("}");
+                    self.indent -= 1;
+                    self.line("}");
+                } else {
+                    self.line(&format!("for mut {} in {} {{", p, src));
+                    self.indent += 1;
+                    let ev = self.emit_expr(body);
+                    self.line(&format!("let _ = {};", ev));
+                    self.indent -= 1;
+                    self.line("}");
+                }
+                "()".to_string()
+            }
+            "slice::map_parallel" => {
+                let src = self.emit_expr(&args[0]);
+                let ExprKind::Lambda { params, body } = &args[1].kind else { unreachable!() };
+                let out_var = self.fresh_tmp("pmout");
+                let p = rs_ident(&params[0]);
+                self.line(&format!(
+                    "let {}: {} = std::thread::scope(|__aqo_s| {{",
+                    out_var,
+                    self.rs_type(ret_ty)
+                ));
+                self.indent += 1;
+                self.line(&format!(
+                    "let __handles: Vec<_> = ({}).into_iter().map(|mut {}| __aqo_s.spawn(move || {{",
+                    src, p
+                ));
                 self.indent += 1;
                 let mv = self.emit_expr(body);
-                self.line(&format!("{}.push({});", out_var, mv));
+                self.line(&mv);
                 self.indent -= 1;
-                self.line("}");
+                self.line("})).collect();");
+                self.line("__handles.into_iter().map(|__h| __h.join().unwrap()).collect()");
+                self.indent -= 1;
+                self.line("});");
                 out_var
             }
             "slice::fold" => {

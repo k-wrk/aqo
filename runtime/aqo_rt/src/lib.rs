@@ -1,6 +1,8 @@
 #[cfg(feature = "compress")]
 pub mod compress;
 #[cfg(feature = "http")]
+pub mod ai;
+#[cfg(feature = "http")]
 pub mod http;
 #[cfg(feature = "mongo")]
 pub mod mongo;
@@ -402,6 +404,43 @@ pub mod fs {
         fs::remove_file(path).map_err(|e| e.to_string())
     }
 
+    pub fn mkdir(path: String, recursive: bool) -> Result<(), String> {
+        let res = if recursive {
+            fs::create_dir_all(&path)
+        } else {
+            fs::create_dir(&path)
+        };
+        res.map_err(|e| format!("failed to create directory '{}': {}", path, e))
+    }
+
+    pub fn copy(src: String, dst: String) -> Result<(), String> {
+        fs::copy(&src, &dst)
+            .map(|_| ())
+            .map_err(|e| format!("failed to copy '{}' to '{}': {}", src, dst, e))
+    }
+
+    pub fn rename(src: String, dst: String) -> Result<(), String> {
+        fs::rename(&src, &dst)
+            .map_err(|e| format!("failed to rename '{}' to '{}': {}", src, dst, e))
+    }
+
+    pub fn chmod(path: String, mode_octal: String) -> Result<(), String> {
+        let mode = u32::from_str_radix(mode_octal.trim(), 8)
+            .map_err(|_| format!("invalid octal mode '{}' (expected e.g. \"600\" or \"755\")", mode_octal))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let perms = fs::Permissions::from_mode(mode);
+            fs::set_permissions(&path, perms)
+                .map_err(|e| format!("failed to chmod '{}' to {}: {}", path, mode_octal, e))
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (path, mode);
+            Ok(())
+        }
+    }
+
     pub fn read_lines(path: String) -> Result<Vec<String>, String> {
         let f = File::open(path).map_err(|e| e.to_string())?;
         let reader = BufReader::new(f);
@@ -486,6 +525,12 @@ pub mod env {
 
     pub fn var(name: String) -> Option<String> {
         std::env::var(name).ok()
+    }
+
+    pub fn set(name: String, val: String) {
+        unsafe {
+            std::env::set_var(name, val);
+        }
     }
 
     pub fn require(name: String) -> Result<String, String> {
@@ -1128,6 +1173,63 @@ pub mod yaml {
     }
 }
 
+pub mod ssh {
+    use std::process::Command;
+
+    pub fn exec(target: String, cmd: String) -> Result<String, String> {
+        let out = Command::new("ssh")
+            .args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", &target, &cmd])
+            .output()
+            .map_err(|e| format!("failed to run ssh: {}", e))?;
+        if out.status.success() {
+            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        } else {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            Err(if stderr.is_empty() {
+                format!("ssh exited with status {}", out.status)
+            } else {
+                stderr
+            })
+        }
+    }
+
+    pub fn upload(target: String, local_path: String, remote_path: String) -> Result<(), String> {
+        let dest = format!("{}:{}", target, remote_path);
+        let out = Command::new("scp")
+            .args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", &local_path, &dest])
+            .output()
+            .map_err(|e| format!("failed to run scp: {}", e))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            Err(if stderr.is_empty() {
+                format!("scp upload exited with status {}", out.status)
+            } else {
+                stderr
+            })
+        }
+    }
+
+    pub fn download(target: String, remote_path: String, local_path: String) -> Result<(), String> {
+        let src = format!("{}:{}", target, remote_path);
+        let out = Command::new("scp")
+            .args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", &src, &local_path])
+            .output()
+            .map_err(|e| format!("failed to run scp: {}", e))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            Err(if stderr.is_empty() {
+                format!("scp download exited with status {}", out.status)
+            } else {
+                stderr
+            })
+        }
+    }
+}
+
 pub mod math {
     pub fn abs(x: i64) -> i64 {
         x.abs()
@@ -1163,18 +1265,54 @@ pub mod math {
 }
 
 pub mod process {
-    use std::process::Command;
+    use std::process::{Command, Stdio};
 
-    pub fn run(cmd: String) -> Result<String, String> {
-        let output = Command::new("sh")
-            .arg("-c")
-            .arg(&cmd)
-            .output()
-            .map_err(|e| e.to_string())?;
+    pub fn run(cmd: String, dir: String) -> Result<String, String> {
+        let mut c = Command::new("sh");
+        c.arg("-c").arg(&cmd);
+        if !dir.trim().is_empty() {
+            c.current_dir(&dir);
+        }
+        let output = c.output().map_err(|e| e.to_string())?;
         if !output.status.success() {
-            return Err("command exited with non-zero status".to_string());
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if stderr.is_empty() {
+                "command exited with non-zero status".to_string()
+            } else {
+                stderr
+            });
         }
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
+    pub fn stream(cmd: String, dir: String) -> Result<(), String> {
+        let mut c = Command::new("sh");
+        c.arg("-c").arg(&cmd);
+        if !dir.trim().is_empty() {
+            c.current_dir(&dir);
+        }
+        let status = c
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .status()
+            .map_err(|e| e.to_string())?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!("command exited with {}", status))
+        }
+    }
+
+    pub fn which(bin: String) -> bool {
+        let Some(paths) = std::env::var_os("PATH") else {
+            return false;
+        };
+        for dir in std::env::split_paths(&paths) {
+            if dir.join(&bin).is_file() {
+                return true;
+            }
+        }
+        false
     }
 }
 

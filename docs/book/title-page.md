@@ -1,6 +1,6 @@
 # The Aqo Programming Language
 
-*v0.6.0 Alpha — Active Development*
+*v0.7.0 Alpha — Active Development*
 
 Welcome to **The Aqo Programming Language**, the official book for learning Aqo from first principles to production ETL pipelines and fast native CLIs.
 

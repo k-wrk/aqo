@@ -77,6 +77,14 @@ We will explore why Aqo separates variable rebinding from value immutability —
     count = "ten"; // Compile error: expected int, found string
     ```
 
+## Discarding Values with `let _`
+
+When a function returns a value (such as a `Result` you intentionally ignore for cleanup), bind it to the wildcard `_`:
+
+```rust
+let _ = fs::remove("/tmp/old.tmp");
+```
+
 ## Naming Conventions
 
 By convention across Aqo and its standard library:

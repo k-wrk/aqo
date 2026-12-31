@@ -10,7 +10,9 @@ import std/process;
 
 | Function | Signature | Description |
 | --- | --- | --- |
-| `process::run` | `(string) -> Result[string, string]` | Run shell command and return `stdout` or error |
+| `process::run` | `(cmd: string, dir: string = "") -> Result[string, string]` | Run shell command (optionally in `dir`) and return `stdout` |
+| `process::stream` | `(cmd: string, dir: string = "") -> Result[unit, string]` | Run shell command streaming `stdout`/`stderr` live to the terminal |
+| `process::which` | `(string) -> bool` | Check whether a binary exists in `PATH` (like `command -v`) |
 
 ---
 

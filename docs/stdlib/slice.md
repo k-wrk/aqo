@@ -20,8 +20,10 @@ import std/slice;
 | `slice::reverse` | `(Slice[T]) -> Slice[T]` | Reverse order |
 | `slice::concat` | `(Slice[T], Slice[T]) -> Slice[T]` | Concatenate two slices |
 | `slice::chunk` | `(Slice[T], int) -> Slice[Slice[T]]` | Split into chunks of size `n` |
-| `slice::filter` | `(Slice[T], \|T\| -> bool) -> Slice[T]` | Keep matching elements |
-| `slice::map` | `(Slice[T], \|T\| -> U) -> Slice[U]` | Transform each element |
+| `slice::filter` | `(Slice[T], [workers: int], \|T\| -> bool) -> Slice[T]` | Keep matching elements (parallel when `workers: N` is set) |
+| `slice::map` | `(Slice[T], [workers: int], \|T\| -> U) -> Slice[U]` | Transform each element (parallel when `workers: N` is set, preserves order) |
+| `slice::each` | `(Slice[T], [workers: int], \|T\| -> _) -> unit` | Run a side-effect for each element (parallel when `workers: N` is set) |
+| `slice::map_parallel` | `(Slice[T], \|T\| -> U) -> Slice[U]` | Parallel map spawning one thread per element (prefer `slice::map(workers: N, ...)` for bounded concurrency) |
 | `slice::fold` | `(Slice[T], U, \|U, T\| -> U) -> U` | Reduce to single value |
 | `slice::flat_map` | `(Slice[T], \|T\| -> Slice[U]) -> Slice[U]` | Map and flatten |
 | `slice::find` | `(Slice[T], \|T\| -> bool) -> Option[T]` | First matching element |
@@ -67,7 +69,7 @@ let ys = xs |> slice::push(40) |> slice::set(0, 99);
 let batches = records |> slice::skip(1) |> slice::chunk(100);
 ```
 
-## Functional Combinators (`filter`, `map`, `fold`, `flat_map`)
+## Functional Combinators (`filter`, `map`, `each`, `fold`, `flat_map`)
 
 Transform collections declaratively without manual index loops:
 
@@ -76,6 +78,18 @@ let total = [1, 2, 3, 4, 5, 6]
     |> slice::filter(|n| n % 2 == 0)
     |> slice::map(|n| n * 10)
     |> slice::fold(0, |acc, n| acc + n); // 120
+```
+
+Pass `workers: N` (before or after the lambda) to `slice::map`, `slice::filter`, or `slice::each` for bounded multi-threaded execution using native OS threads while preserving output order:
+
+```rust
+let summaries = docs |> slice::map(workers: 4, |doc| {
+    ai::chat(model: "gpt-4o-mini", prompt: doc)
+});
+
+servers |> slice::each(workers: 8, |host| {
+    let _ = ssh::exec(host, "systemctl reload app");
+});
 ```
 
 ## Predicates & Lookups (`find`, `any`, `all`, `count`)

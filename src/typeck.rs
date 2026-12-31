@@ -1814,44 +1814,44 @@ impl TypeChecker {
                     span,
                 );
             }
-            // opt / res helpers
-            "opt::unwrap_or" => {
+            // option / result helpers (opt:: and res:: kept as aliases)
+            "option::unwrap_or" | "opt::unwrap_or" => {
                 if args.len() != 2 {
-                    return Err(Diagnostic::new("opt::unwrap_or expects 2 arguments (opt, default)", span));
+                    return Err(Diagnostic::new(format!("{} expects 2 arguments (opt, default)", callee), span));
                 }
                 let oty = self.check_expr(&args[0], None)?;
                 let Type::Option(inner) = oty else {
-                    return Err(Diagnostic::new(format!("opt::unwrap_or expects Option[T], found '{}'", oty), args[0].span));
+                    return Err(Diagnostic::new(format!("{} expects Option[T], found '{}'", callee, oty), args[0].span));
                 };
                 let dty = self.check_expr(&args[1], Some(&inner))?;
                 if dty != *inner {
-                    return Err(Diagnostic::new(format!("opt::unwrap_or default mismatch: expected '{}', found '{}'", inner, dty), args[1].span));
+                    return Err(Diagnostic::new(format!("{} default mismatch: expected '{}', found '{}'", callee, inner, dty), args[1].span));
                 }
                 return Ok(*inner);
             }
-            "opt::is_some" => {
+            "option::is_some" | "opt::is_some" => {
                 if args.len() != 1 {
-                    return Err(Diagnostic::new("opt::is_some expects 1 argument", span));
+                    return Err(Diagnostic::new(format!("{} expects 1 argument", callee), span));
                 }
                 let oty = self.check_expr(&args[0], None)?;
                 if !matches!(oty, Type::Option(_)) {
-                    return Err(Diagnostic::new(format!("opt::is_some expects Option[T], found '{}'", oty), args[0].span));
+                    return Err(Diagnostic::new(format!("{} expects Option[T], found '{}'", callee, oty), args[0].span));
                 }
                 return Ok(Type::Bool);
             }
-            "opt::map" => {
+            "option::map" | "opt::map" => {
                 if args.len() != 2 {
-                    return Err(Diagnostic::new("opt::map expects 2 arguments (opt, |x| expr)", span));
+                    return Err(Diagnostic::new(format!("{} expects 2 arguments (opt, |x| expr)", callee), span));
                 }
                 let oty = self.check_expr(&args[0], None)?;
                 let Type::Option(inner) = oty else {
-                    return Err(Diagnostic::new(format!("opt::map expects Option[T], found '{}'", oty), args[0].span));
+                    return Err(Diagnostic::new(format!("{} expects Option[T], found '{}'", callee, oty), args[0].span));
                 };
                 let ExprKind::Lambda { params, body } = &args[1].kind else {
-                    return Err(Diagnostic::new("opt::map expects a lambda |x| expr", args[1].span));
+                    return Err(Diagnostic::new(format!("{} expects a lambda |x| expr", callee), args[1].span));
                 };
                 if params.len() != 1 {
-                    return Err(Diagnostic::new("opt::map lambda expects 1 parameter", args[1].span));
+                    return Err(Diagnostic::new(format!("{} lambda expects 1 parameter", callee), args[1].span));
                 }
                 self.push_scope();
                 self.define_var(params[0].clone(), *inner);
@@ -1860,19 +1860,19 @@ impl TypeChecker {
                 self.option_types.insert(out_ty.clone());
                 return Ok(Type::Option(Box::new(out_ty)));
             }
-            "res::map" => {
+            "result::map" | "res::map" => {
                 if args.len() != 2 {
-                    return Err(Diagnostic::new("res::map expects 2 arguments (res, |x| expr)", span));
+                    return Err(Diagnostic::new(format!("{} expects 2 arguments (res, |x| expr)", callee), span));
                 }
                 let rty = self.check_expr(&args[0], None)?;
                 let Type::Result(ok_ty, err_ty) = rty else {
-                    return Err(Diagnostic::new(format!("res::map expects Result[T, E], found '{}'", rty), args[0].span));
+                    return Err(Diagnostic::new(format!("{} expects Result[T, E], found '{}'", callee, rty), args[0].span));
                 };
                 let ExprKind::Lambda { params, body } = &args[1].kind else {
-                    return Err(Diagnostic::new("res::map expects a lambda |x| expr", args[1].span));
+                    return Err(Diagnostic::new(format!("{} expects a lambda |x| expr", callee), args[1].span));
                 };
                 if params.len() != 1 {
-                    return Err(Diagnostic::new("res::map lambda expects 1 parameter", args[1].span));
+                    return Err(Diagnostic::new(format!("{} lambda expects 1 parameter", callee), args[1].span));
                 }
                 self.push_scope();
                 self.define_var(params[0].clone(), *ok_ty);
@@ -1881,19 +1881,19 @@ impl TypeChecker {
                 self.result_types.insert((out_ty.clone(), (*err_ty).clone()));
                 return Ok(Type::Result(Box::new(out_ty), err_ty));
             }
-            "res::map_err" => {
+            "result::map_err" | "res::map_err" => {
                 if args.len() != 2 {
-                    return Err(Diagnostic::new("res::map_err expects 2 arguments (res, |e| expr)", span));
+                    return Err(Diagnostic::new(format!("{} expects 2 arguments (res, |e| expr)", callee), span));
                 }
                 let rty = self.check_expr(&args[0], None)?;
                 let Type::Result(ok_ty, err_ty) = rty else {
-                    return Err(Diagnostic::new(format!("res::map_err expects Result[T, E], found '{}'", rty), args[0].span));
+                    return Err(Diagnostic::new(format!("{} expects Result[T, E], found '{}'", callee, rty), args[0].span));
                 };
                 let ExprKind::Lambda { params, body } = &args[1].kind else {
-                    return Err(Diagnostic::new("res::map_err expects a lambda |e| expr", args[1].span));
+                    return Err(Diagnostic::new(format!("{} expects a lambda |e| expr", callee), args[1].span));
                 };
                 if params.len() != 1 {
-                    return Err(Diagnostic::new("res::map_err lambda expects 1 parameter", args[1].span));
+                    return Err(Diagnostic::new(format!("{} lambda expects 1 parameter", callee), args[1].span));
                 }
                 self.push_scope();
                 self.define_var(params[0].clone(), *err_ty);
@@ -1902,27 +1902,27 @@ impl TypeChecker {
                 self.result_types.insert(((*ok_ty).clone(), out_err.clone()));
                 return Ok(Type::Result(ok_ty, Box::new(out_err)));
             }
-            "res::unwrap_or" => {
+            "result::unwrap_or" | "res::unwrap_or" => {
                 if args.len() != 2 {
-                    return Err(Diagnostic::new("res::unwrap_or expects 2 arguments (res, default)", span));
+                    return Err(Diagnostic::new(format!("{} expects 2 arguments (res, default)", callee), span));
                 }
                 let rty = self.check_expr(&args[0], None)?;
                 let Type::Result(ok_t, _) = rty else {
-                    return Err(Diagnostic::new(format!("res::unwrap_or expects Result[T, E], found '{}'", rty), args[0].span));
+                    return Err(Diagnostic::new(format!("{} expects Result[T, E], found '{}'", callee, rty), args[0].span));
                 };
                 let dty = self.check_expr(&args[1], Some(&ok_t))?;
                 if dty != *ok_t {
-                    return Err(Diagnostic::new(format!("res::unwrap_or default mismatch: expected '{}', found '{}'", ok_t, dty), args[1].span));
+                    return Err(Diagnostic::new(format!("{} default mismatch: expected '{}', found '{}'", callee, ok_t, dty), args[1].span));
                 }
                 return Ok(*ok_t);
             }
-            "res::is_ok" => {
+            "result::is_ok" | "res::is_ok" => {
                 if args.len() != 1 {
-                    return Err(Diagnostic::new("res::is_ok expects 1 argument", span));
+                    return Err(Diagnostic::new(format!("{} expects 1 argument", callee), span));
                 }
                 let rty = self.check_expr(&args[0], None)?;
                 if !matches!(rty, Type::Result(_, _)) {
-                    return Err(Diagnostic::new(format!("res::is_ok expects Result[T, E], found '{}'", rty), args[0].span));
+                    return Err(Diagnostic::new(format!("{} expects Result[T, E], found '{}'", callee, rty), args[0].span));
                 }
                 return Ok(Type::Bool);
             }
@@ -2093,6 +2093,42 @@ impl TypeChecker {
                     span,
                 );
             }
+            "env::set" => {
+                return self.check_fixed_call(callee, args, &[Type::String, Type::String], Type::Unit, span);
+            }
+            "fs::mkdir" => {
+                let specs: [(&str, Type, Option<Expr>); 2] = [
+                    ("path", Type::String, None),
+                    ("recursive", Type::Bool, Some(Expr { kind: ExprKind::BoolLit(false), span })),
+                ];
+                let resolved = self.resolve_named_typed_args(callee, args, &specs, span)?;
+                self.resolved_calls.insert((span.start, span.end), resolved);
+                self.result_types.insert((Type::Unit, Type::String));
+                return Ok(Type::Result(Box::new(Type::Unit), Box::new(Type::String)));
+            }
+            "fs::copy" | "fs::rename" | "fs::chmod" => {
+                self.result_types.insert((Type::Unit, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(Type::Unit), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "process::stream" => {
+                let specs: [(&str, Type, Option<Expr>); 2] = [
+                    ("cmd", Type::String, None),
+                    ("dir", Type::String, Some(Expr { kind: ExprKind::StrLit(String::new()), span })),
+                ];
+                let resolved = self.resolve_named_typed_args(callee, args, &specs, span)?;
+                self.resolved_calls.insert((span.start, span.end), resolved);
+                self.result_types.insert((Type::Unit, Type::String));
+                return Ok(Type::Result(Box::new(Type::Unit), Box::new(Type::String)));
+            }
+            "process::which" => {
+                return self.check_fixed_call(callee, args, &[Type::String], Type::Bool, span);
+            }
             "env::load_dotenv" => {
                 self.result_types.insert((Type::Unit, Type::String));
                 return self.check_fixed_call(
@@ -2100,6 +2136,132 @@ impl TypeChecker {
                     args,
                     &[Type::String],
                     Type::Result(Box::new(Type::Unit), Box::new(Type::String)),
+                    span,
+                );
+            }
+            // std/ssh
+            "ssh::exec" => {
+                self.result_types.insert((Type::String, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(Type::String), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "ssh::upload" | "ssh::download" => {
+                self.result_types.insert((Type::Unit, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String, Type::String],
+                    Type::Result(Box::new(Type::Unit), Box::new(Type::String)),
+                    span,
+                );
+            }
+            // std/ai
+            "ai::chat" => {
+                let param_names = ["model", "prompt", "system", "url", "api_key"];
+                let defaults: [Option<&str>; 5] = [None, None, Some(""), Some(""), Some("")];
+                let resolved = self.resolve_named_str_args(callee, args, &param_names, &defaults, span)?;
+                self.resolved_calls.insert((span.start, span.end), resolved);
+                self.result_types.insert((Type::String, Type::String));
+                return Ok(Type::Result(Box::new(Type::String), Box::new(Type::String)));
+            }
+            "ai::extract" => {
+                let param_specs: [(&str, Type, Option<Expr>); 6] = [
+                    ("model", Type::String, None),
+                    ("prompt", Type::String, None),
+                    ("system", Type::String, Some(Expr { kind: ExprKind::StrLit(String::new()), span })),
+                    ("url", Type::String, Some(Expr { kind: ExprKind::StrLit(String::new()), span })),
+                    ("api_key", Type::String, Some(Expr { kind: ExprKind::StrLit(String::new()), span })),
+                    ("retries", Type::Int, Some(Expr { kind: ExprKind::IntLit(0), span })),
+                ];
+                let resolved = self.resolve_named_typed_args(callee, args, &param_specs, span)?;
+                self.resolved_calls.insert((span.start, span.end), resolved);
+                if let Some(Type::Result(ok_ty, err_ty)) = expected {
+                    if **err_ty != Type::String {
+                        return Err(Diagnostic::new("ai::extract returns Result[T, string]", span));
+                    }
+                    self.result_types.insert(((**ok_ty).clone(), Type::String));
+                    return Ok(Type::Result(ok_ty.clone(), Box::new(Type::String)));
+                }
+                return Err(Diagnostic::new(
+                    "cannot infer target type of ai::extract(); add a type annotation like `let res: Result[Expense, string] = ai::extract(...);`",
+                    span,
+                ));
+            }
+            "ai::chat_cached" => {
+                let param_specs: [(&str, Type, Option<Expr>); 8] = [
+                    ("cache_db", Type::String, None),
+                    ("model", Type::String, None),
+                    ("prompt", Type::String, None),
+                    ("system", Type::String, Some(Expr { kind: ExprKind::StrLit(String::new()), span })),
+                    ("url", Type::String, Some(Expr { kind: ExprKind::StrLit(String::new()), span })),
+                    ("api_key", Type::String, Some(Expr { kind: ExprKind::StrLit(String::new()), span })),
+                    ("tag", Type::String, Some(Expr { kind: ExprKind::StrLit("default".to_string()), span })),
+                    ("expire", Type::Int, Some(Expr { kind: ExprKind::IntLit(0), span })),
+                ];
+                let resolved = self.resolve_named_typed_args(callee, args, &param_specs, span)?;
+                self.resolved_calls.insert((span.start, span.end), resolved);
+                self.result_types.insert((Type::String, Type::String));
+                return Ok(Type::Result(Box::new(Type::String), Box::new(Type::String)));
+            }
+            "ai::cache_clear" => {
+                self.result_types.insert((Type::Int, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String],
+                    Type::Result(Box::new(Type::Int), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "ai::cache_clear_tag" => {
+                self.result_types.insert((Type::Int, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::Result(Box::new(Type::Int), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "ai::embed" => {
+                let param_names = ["model", "text", "url", "api_key"];
+                let defaults: [Option<&str>; 4] = [None, None, Some(""), Some("")];
+                let resolved = self.resolve_named_str_args(callee, args, &param_names, &defaults, span)?;
+                self.resolved_calls.insert((span.start, span.end), resolved);
+                let vec_f = Type::Slice(Box::new(Type::Float));
+                self.result_types.insert((vec_f.clone(), Type::String));
+                return Ok(Type::Result(Box::new(vec_f), Box::new(Type::String)));
+            }
+            "ai::similarity" => {
+                let vec_f = Type::Slice(Box::new(Type::Float));
+                return self.check_fixed_call(callee, args, &[vec_f.clone(), vec_f], Type::Float, span);
+            }
+            "ai::chunk_text" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::Int, Type::Int],
+                    Type::Slice(Box::new(Type::String)),
+                    span,
+                );
+            }
+            "ai::estimate_tokens" => {
+                return self.check_fixed_call(callee, args, &[Type::String], Type::Int, span);
+            }
+            "ai::compact" | "ai::compact_json" => {
+                return self.check_fixed_call(callee, args, &[Type::String], Type::String, span);
+            }
+            "ai::truncate_tokens" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::Int],
+                    Type::String,
                     span,
                 );
             }
@@ -2153,14 +2315,14 @@ impl TypeChecker {
             }
             // std/process
             "process::run" => {
+                let specs: [(&str, Type, Option<Expr>); 2] = [
+                    ("cmd", Type::String, None),
+                    ("dir", Type::String, Some(Expr { kind: ExprKind::StrLit(String::new()), span })),
+                ];
+                let resolved = self.resolve_named_typed_args(callee, args, &specs, span)?;
+                self.resolved_calls.insert((span.start, span.end), resolved);
                 self.result_types.insert((Type::String, Type::String));
-                return self.check_fixed_call(
-                    callee,
-                    args,
-                    &[Type::String],
-                    Type::Result(Box::new(Type::String), Box::new(Type::String)),
-                    span,
-                );
+                return Ok(Type::Result(Box::new(Type::String), Box::new(Type::String)));
             }
             // std/http
             "http::get" => {
@@ -2876,8 +3038,8 @@ impl TypeChecker {
                 return Ok(Type::Map(Box::new(Type::String), Box::new(Type::Int)));
             }
             "slice::filter" => {
-                if args.len() != 2 {
-                    return Err(Diagnostic::new("slice::filter expects 2 arguments (slice, |x| cond)", span));
+                if args.len() != 2 && args.len() != 3 {
+                    return Err(Diagnostic::new("slice::filter expects (slice, |x| cond) or (slice, workers: N, |x| cond)", span));
                 }
                 let sty = self.check_expr(&args[0], None)?;
                 let Type::Slice(elem_ty) = sty.clone() else {
@@ -2886,11 +3048,34 @@ impl TypeChecker {
                         args[0].span,
                     ));
                 };
-                let ExprKind::Lambda { params, body } = &args[1].kind else {
-                    return Err(Diagnostic::new("slice::filter expects a lambda |x| cond", args[1].span));
+                let mut lambda_expr: Option<Expr> = None;
+                let mut workers_expr: Option<Expr> = None;
+                for arg in &args[1..] {
+                    match &arg.kind {
+                        ExprKind::NamedArg { name, value } if name == "workers" => {
+                            let wty = self.check_expr(value, Some(&Type::Int))?;
+                            if wty != Type::Int {
+                                return Err(Diagnostic::new(format!("slice::filter workers must be 'int', found '{}'", wty), value.span));
+                            }
+                            workers_expr = Some((**value).clone());
+                        }
+                        ExprKind::NamedArg { name, .. } => {
+                            return Err(Diagnostic::new(format!("slice::filter has no parameter '{}'", name), arg.span));
+                        }
+                        ExprKind::Lambda { .. } => {
+                            lambda_expr = Some(arg.clone());
+                        }
+                        _ => {
+                            return Err(Diagnostic::new("slice::filter expects a lambda |x| cond (and optional workers: int)", arg.span));
+                        }
+                    }
+                }
+                let Some(lam) = lambda_expr else {
+                    return Err(Diagnostic::new("slice::filter expects a lambda |x| cond", span));
                 };
+                let ExprKind::Lambda { params, body } = &lam.kind else { unreachable!() };
                 if params.len() != 1 {
-                    return Err(Diagnostic::new("slice::filter lambda expects 1 parameter", args[1].span));
+                    return Err(Diagnostic::new("slice::filter lambda expects 1 parameter", lam.span));
                 }
                 self.push_scope();
                 self.define_var(params[0].clone(), *elem_ty);
@@ -2902,11 +3087,16 @@ impl TypeChecker {
                         body.span,
                     ));
                 }
+                let mut resolved = vec![args[0].clone(), lam];
+                if let Some(w) = workers_expr {
+                    resolved.push(w);
+                }
+                self.resolved_calls.insert((span.start, span.end), resolved);
                 return Ok(sty);
             }
-            "slice::map" => {
-                if args.len() != 2 {
-                    return Err(Diagnostic::new("slice::map expects 2 arguments (slice, |x| expr)", span));
+            "slice::map" | "slice::map_parallel" => {
+                if args.len() != 2 && args.len() != 3 {
+                    return Err(Diagnostic::new("slice::map expects (slice, |x| expr) or (slice, workers: N, |x| expr)", span));
                 }
                 let sty = self.check_expr(&args[0], None)?;
                 let Type::Slice(elem_ty) = sty else {
@@ -2915,17 +3105,96 @@ impl TypeChecker {
                         args[0].span,
                     ));
                 };
-                let ExprKind::Lambda { params, body } = &args[1].kind else {
-                    return Err(Diagnostic::new("slice::map expects a lambda |x| expr", args[1].span));
+                let mut lambda_expr: Option<Expr> = None;
+                let mut workers_expr: Option<Expr> = None;
+                for arg in &args[1..] {
+                    match &arg.kind {
+                        ExprKind::NamedArg { name, value } if name == "workers" => {
+                            let wty = self.check_expr(value, Some(&Type::Int))?;
+                            if wty != Type::Int {
+                                return Err(Diagnostic::new(format!("slice::map workers must be 'int', found '{}'", wty), value.span));
+                            }
+                            workers_expr = Some((**value).clone());
+                        }
+                        ExprKind::NamedArg { name, .. } => {
+                            return Err(Diagnostic::new(format!("slice::map has no parameter '{}'", name), arg.span));
+                        }
+                        ExprKind::Lambda { .. } => {
+                            lambda_expr = Some(arg.clone());
+                        }
+                        _ => {
+                            return Err(Diagnostic::new("slice::map expects a lambda |x| expr (and optional workers: int)", arg.span));
+                        }
+                    }
+                }
+                let Some(lam) = lambda_expr else {
+                    return Err(Diagnostic::new("slice::map expects a lambda |x| expr", span));
                 };
+                let ExprKind::Lambda { params, body } = &lam.kind else { unreachable!() };
                 if params.len() != 1 {
-                    return Err(Diagnostic::new("slice::map lambda expects 1 parameter", args[1].span));
+                    return Err(Diagnostic::new("slice::map lambda expects 1 parameter", lam.span));
                 }
                 self.push_scope();
                 self.define_var(params[0].clone(), *elem_ty);
                 let out_elem = self.check_expr(body, None)?;
                 self.pop_scope();
+                let mut resolved = vec![args[0].clone(), lam];
+                if let Some(w) = workers_expr {
+                    resolved.push(w);
+                }
+                self.resolved_calls.insert((span.start, span.end), resolved);
                 return Ok(Type::Slice(Box::new(out_elem)));
+            }
+            "slice::each" => {
+                if args.len() != 2 && args.len() != 3 {
+                    return Err(Diagnostic::new("slice::each expects (slice, |x| expr) or (slice, workers: N, |x| expr)", span));
+                }
+                let sty = self.check_expr(&args[0], None)?;
+                let Type::Slice(elem_ty) = sty else {
+                    return Err(Diagnostic::new(
+                        format!("slice::each expects Slice[T], found '{}'", sty),
+                        args[0].span,
+                    ));
+                };
+                let mut lambda_expr: Option<Expr> = None;
+                let mut workers_expr: Option<Expr> = None;
+                for arg in &args[1..] {
+                    match &arg.kind {
+                        ExprKind::NamedArg { name, value } if name == "workers" => {
+                            let wty = self.check_expr(value, Some(&Type::Int))?;
+                            if wty != Type::Int {
+                                return Err(Diagnostic::new(format!("slice::each workers must be 'int', found '{}'", wty), value.span));
+                            }
+                            workers_expr = Some((**value).clone());
+                        }
+                        ExprKind::NamedArg { name, .. } => {
+                            return Err(Diagnostic::new(format!("slice::each has no parameter '{}'", name), arg.span));
+                        }
+                        ExprKind::Lambda { .. } => {
+                            lambda_expr = Some(arg.clone());
+                        }
+                        _ => {
+                            return Err(Diagnostic::new("slice::each expects a lambda |x| expr (and optional workers: int)", arg.span));
+                        }
+                    }
+                }
+                let Some(lam) = lambda_expr else {
+                    return Err(Diagnostic::new("slice::each expects a lambda |x| expr", span));
+                };
+                let ExprKind::Lambda { params, body } = &lam.kind else { unreachable!() };
+                if params.len() != 1 {
+                    return Err(Diagnostic::new("slice::each lambda expects 1 parameter", lam.span));
+                }
+                self.push_scope();
+                self.define_var(params[0].clone(), *elem_ty);
+                let _ = self.check_expr(body, None)?;
+                self.pop_scope();
+                let mut resolved = vec![args[0].clone(), lam];
+                if let Some(w) = workers_expr {
+                    resolved.push(w);
+                }
+                self.resolved_calls.insert((span.start, span.end), resolved);
+                return Ok(Type::Unit);
             }
             "slice::fold" => {
                 if args.len() != 3 {
@@ -3171,6 +3440,157 @@ impl TypeChecker {
         }
         self.resolved_calls.insert((span.start, span.end), resolved);
         Ok(sig.ret)
+    }
+
+    fn resolve_named_typed_args(
+        &mut self,
+        callee: &str,
+        args: &[Expr],
+        specs: &[(&str, Type, Option<Expr>)],
+        span: Span,
+    ) -> Result<Vec<Expr>, Diagnostic> {
+        let n = specs.len();
+        let mut slots: Vec<Option<Expr>> = vec![None; n];
+        let mut seen_named = false;
+        let mut pos_idx = 0usize;
+        for arg in args {
+            match &arg.kind {
+                ExprKind::NamedArg { name, value } => {
+                    seen_named = true;
+                    let Some(idx) = specs.iter().position(|(pn, _, _)| *pn == name.as_str()) else {
+                        return Err(Diagnostic::new(
+                            format!("function '{}' has no parameter named '{}'", callee, name),
+                            arg.span,
+                        ));
+                    };
+                    if slots[idx].is_some() {
+                        return Err(Diagnostic::new(
+                            format!("parameter '{}' to '{}' specified more than once", name, callee),
+                            arg.span,
+                        ));
+                    }
+                    slots[idx] = Some((**value).clone());
+                }
+                _ => {
+                    if seen_named {
+                        return Err(Diagnostic::new(
+                            "positional argument cannot follow a named argument",
+                            arg.span,
+                        ));
+                    }
+                    if pos_idx >= n {
+                        return Err(Diagnostic::new(
+                            format!("function '{}' expects at most {} arguments, got {}", callee, n, args.len()),
+                            span,
+                        ));
+                    }
+                    slots[pos_idx] = Some(arg.clone());
+                    pos_idx += 1;
+                }
+            }
+        }
+        let mut resolved = Vec::with_capacity(n);
+        for i in 0..n {
+            let (pname, ref pty, ref default) = specs[i];
+            let expr = match slots[i].take() {
+                Some(e) => e,
+                None => match default {
+                    Some(def) => def.clone(),
+                    None => {
+                        return Err(Diagnostic::new(
+                            format!("missing required argument '{}' in call to '{}'", pname, callee),
+                            span,
+                        ));
+                    }
+                },
+            };
+            let ty = self.check_expr(&expr, Some(pty))?;
+            if ty != *pty {
+                return Err(Diagnostic::new(
+                    format!("argument '{}' to '{}' expects '{}', found '{}'", pname, callee, pty, ty),
+                    expr.span,
+                ));
+            }
+            resolved.push(expr);
+        }
+        Ok(resolved)
+    }
+
+    fn resolve_named_str_args(
+        &mut self,
+        callee: &str,
+        args: &[Expr],
+        param_names: &[&str],
+        defaults: &[Option<&str>],
+        span: Span,
+    ) -> Result<Vec<Expr>, Diagnostic> {
+        let n = param_names.len();
+        let mut slots: Vec<Option<Expr>> = vec![None; n];
+        let mut seen_named = false;
+        let mut pos_idx = 0usize;
+        for arg in args {
+            match &arg.kind {
+                ExprKind::NamedArg { name, value } => {
+                    seen_named = true;
+                    let Some(idx) = param_names.iter().position(|pn| *pn == name.as_str()) else {
+                        return Err(Diagnostic::new(
+                            format!("function '{}' has no parameter named '{}'", callee, name),
+                            arg.span,
+                        ));
+                    };
+                    if slots[idx].is_some() {
+                        return Err(Diagnostic::new(
+                            format!("parameter '{}' to '{}' specified more than once", name, callee),
+                            arg.span,
+                        ));
+                    }
+                    slots[idx] = Some((**value).clone());
+                }
+                _ => {
+                    if seen_named {
+                        return Err(Diagnostic::new(
+                            "positional argument cannot follow a named argument",
+                            arg.span,
+                        ));
+                    }
+                    if pos_idx >= n {
+                        return Err(Diagnostic::new(
+                            format!("function '{}' expects at most {} arguments, got {}", callee, n, args.len()),
+                            span,
+                        ));
+                    }
+                    slots[pos_idx] = Some(arg.clone());
+                    pos_idx += 1;
+                }
+            }
+        }
+        let mut resolved = Vec::with_capacity(n);
+        for i in 0..n {
+            let expr = match slots[i].take() {
+                Some(e) => e,
+                None => match defaults[i] {
+                    Some(def) => Expr {
+                        kind: ExprKind::StrLit(def.to_string()),
+                        span,
+                    },
+                    None => {
+                        return Err(Diagnostic::new(
+                            format!("missing required argument '{}' in call to '{}'", param_names[i], callee),
+                            span,
+                        ));
+                    }
+                },
+            };
+            let ty = self.check_expr(&expr, Some(&Type::String))?;
+            if ty != Type::String {
+                return Err(Diagnostic::new(
+                    format!("argument '{}' to '{}' expects 'string', found '{}'", param_names[i], callee, ty),
+                    expr.span,
+                ));
+            }
+            resolved.push(expr);
+        }
+        Ok(resolved)
     }
 
     fn check_fixed_call(

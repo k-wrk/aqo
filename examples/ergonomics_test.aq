@@ -1,8 +1,10 @@
 import std/env;
 import std/fs;
 import std/map;
+import std/process;
 import std/runner;
 import std/slice;
+import std/ssh;
 import std/str;
 import std/time;
 import std/toml;
@@ -209,4 +211,85 @@ test "time::sleep_ms and runner::retry" {
     });
     assert_eq(res::unwrap_or(res, 0), 42);
     assert_eq(tries, 2);
+}
+
+fn check_ok_unit(flag: bool) -> Result[unit, string] {
+    if !flag {
+        return Err("flag was false");
+    }
+    return Ok();
+}
+
+test "Ok() shorthand, slice::map_parallel, and std/ssh error handling" {
+    assert(res::is_ok(check_ok_unit(true)));
+    assert(!res::is_ok(check_ok_unit(false)));
+
+    let nums = [1, 2, 3, 4, 5];
+    let doubled = nums |> slice::map_parallel(|n| n * 10);
+    assert_eq(slice::len(doubled), 5);
+    assert_eq(doubled[0], 10);
+    assert_eq(doubled[4], 50);
+
+    // Non-existent host returns Err cleanly without hanging
+    let bad = ssh::exec("nonexistent-aqo-host.invalid", "echo hi");
+    assert(!res::is_ok(bad));
+}
+
+test "Ops helpers: env::set, fs::mkdir/copy/rename/chmod, process::which/run/stream" {
+    env::set("AQO_OPS_FLAG", "enabled");
+    assert_eq(opt::unwrap_or(env::var("AQO_OPS_FLAG"), ""), "enabled");
+
+    let base = "/tmp/aqo_ops_test_dir/sub";
+    assert(res::is_ok(fs::mkdir(base, recursive: true)));
+    let f1 = "${base}/a.txt";
+    let f2 = "${base}/b.txt";
+    let f3 = "${base}/c.txt";
+    assert(res::is_ok(fs::write_string(f1, "hello ops")));
+    assert(res::is_ok(fs::copy(f1, f2)));
+    assert(res::is_ok(fs::chmod(f2, "600")));
+    assert(res::is_ok(fs::rename(f2, f3)));
+    assert(fs::exists(f3));
+
+    assert(process::which("sh"));
+    assert(!process::which("nonexistent_aqo_binary_xyz"));
+
+    let out = res::unwrap_or(process::run("pwd", dir: base), "");
+    assert(str::contains(out, "aqo_ops_test_dir"));
+    assert(res::is_ok(process::stream("true", dir: base)));
+
+    let _ = fs::remove(f1);
+    let _ = fs::remove(f3);
+}
+
+test "result::, option::, and slice workers: N concurrency" {
+    let ok_val: Result[int, string] = Ok(20);
+    let mapped = ok_val |> result::map(|n| n * 2);
+    assert(result::is_ok(mapped));
+    assert_eq(result::unwrap_or(mapped, 0), 40);
+
+    let err_val: Result[int, string] = Err("bad");
+    let ctx_err = err_val |> result::map_err(|e| "col: " + e);
+    assert(!result::is_ok(ctx_err));
+    assert_eq(result::unwrap_or(ctx_err, 99), 99);
+
+    let some_val: Option[int] = Some(7);
+    let opt_mapped = some_val |> option::map(|n| n + 3);
+    assert(option::is_some(opt_mapped));
+    assert_eq(option::unwrap_or(opt_mapped, 0), 10);
+
+    let nums = [1, 2, 3, 4, 5, 6];
+    let p_mapped = nums |> slice::map(workers: 2, |n| n * 10);
+    assert_eq(slice::len(p_mapped), 6);
+    assert_eq(p_mapped[0], 10);
+    assert_eq(p_mapped[5], 60);
+
+    let p_filtered = nums |> slice::filter(workers: 2, |n| n % 2 == 0);
+    assert_eq(slice::len(p_filtered), 3);
+    assert_eq(p_filtered[0], 2);
+    assert_eq(p_filtered[2], 6);
+
+    // slice::each with workers: N (also works with workers after lambda)
+    nums |> slice::each(workers: 2, |n| {
+        let _ = n * 2;
+    });
 }
