@@ -17,11 +17,21 @@ Aqo is a minimalist, explicit programming language with a lean functional core, 
 - `aqo fmt <file.aq>` — Format source file in-place
 - `aqo lsp` — Start JSON-RPC Language Server over stdio
 
-## 2. Types & Syntax
+## 2. Types, Syntax & Common Pitfalls
 
 - Primitives: `int` (i64), `float` (f64), `bool`, `string`, `unit` / `void`.
-- No implicit numeric coercion (`int` + `float` is a compile error) and no truthiness (`if` requires `bool`).
-- Local bindings: `let x = 10;`, `let (a, b) = pair;`, `let Sale { id, amount, .. } = s;` (annotation required for empty `[]`, `None`, `map::new()`, `#{}`).
+- **No `null` / `nil` / `undefined`**: use `Option[T]` (`Some(v)` / `None`) and `Result[T, E]` (`Ok(v)` / `Err(e)`).
+- **Unit `Result` shorthand**: write `return Ok();` for `Result[unit, E]` (no need for `Ok(())`).
+- **No implicit coercion**: `int + float` and `"age: " + 42` are compile errors. Use `"age: ${n}"` or `int_to_string(n)`.
+- **No truthiness**: `if` requires `bool` (never `if count` or `if str`).
+- **No OOP / methods**: Aqo uses `module::fn(val, ...)` composed with `|>`, never `val.map(...)`.
+- **Target type annotations required** for generic decoders (`json::decode`, `toml::decode`, `yaml::decode`, `csv::decode`, `ai::extract`) and empty collections:
+  ```aqo
+  let items: Slice[int] = [];
+  let cfg: Result[AppConfig, string] = toml::decode(raw);
+  ```
+- **Discard unused values** with `let _ = expr;` (useful for `Result` or side-effect calls).
+- Local bindings: `let x = 10;`, `let (a, b) = pair;`, `let Sale { id, amount, .. } = s;`.
 - Compound assignments: `+=`, `-=`, `*=`, `/=`.
 - Control flow: `if`/`else` (both statement and expression: `let x = if cond { a } else { b };`), `for item in slice`, `for i, item in slice`, `for k, v in map`, `while`, `break`, `continue`.
 - Functions: explicit signatures, default params (`port: int = 5432`), static named args (`connect(host: "db", tls: false)`), tuple returns `(A, B)`.
@@ -83,12 +93,13 @@ Aqo is a minimalist, explicit programming language with a lean functional core, 
 - **C FFI:** `extern fn name(arg: Type) -> Ret;` + `aqo build file.aq -l <lib>`
 - **Native Tests:** `test "name" { assert(...); assert_eq(a, b); }` via `aqo test file.aq`
 
-## 4. Complete ETL Example
+## 4. Idiomatic Examples
+
+### 4.1 ETL Pipeline (`std/slice`, `result::map_err`, `|>`)
 
 ```aqo
 import std/str;
 import std/slice;
-import std/map;
 
 struct Order {
     region: string,
@@ -97,7 +108,8 @@ struct Order {
 
 fn parse_order(line: string) -> Result[Order, string] {
     let parts = str::split(line, ",");
-    let amt = str::parse_int(parts[1])?;
+    let amt = str::parse_int(parts[1])
+        |> result::map_err(|e| "invalid amount in '${line}': " + e)?;
     return Ok(Order { region: parts[0], amount: amt });
 }
 
@@ -107,7 +119,7 @@ fn main() {
     for line in raw {
         match parse_order(line) {
             Ok(o) => { orders = slice::push(orders, o); },
-            Err(_) => {},
+            Err(e) => eprintln(e),
         }
     }
 
@@ -116,6 +128,106 @@ fn main() {
         |> slice::map(|o| Order { amount: o.amount + 10, ..o })
         |> slice::fold(0, |acc, o| acc + o.amount);
 
-    println("Total: " + int_to_string(total));
+    println("Total: ${total}");
+}
+```
+
+### 4.2 AI Structured Extraction & SQLite Cache (`std/ai`)
+
+```aqo
+import std/ai;
+import std/env;
+
+struct Invoice {
+    vendor: string,
+    total: float,
+    currency: string,
+}
+
+fn main() -> Result[unit, string] {
+    let _ = env::load_dotenv(".env");
+    let raw_doc = ai::compact("Vendor: Acme Corp   Total: 149.90 USD");
+
+    // Typed extraction with self-healing retries (target type annotation required)
+    let inv: Invoice = ai::extract(
+        model: "gpt-4o-mini",
+        prompt: "Extract vendor, total, currency as JSON:\n" + raw_doc,
+        retries: 2,
+    )?;
+    println("${inv.vendor}: ${inv.total} ${inv.currency}");
+
+    // Persistent SQLite cache with tag and expiration in seconds
+    let summary = ai::chat_cached(
+        cache_db: ".aqo_ai_cache.db",
+        model: "gpt-4o-mini",
+        prompt: "Summarize in 1 line: " + raw_doc,
+        tag: "invoices",
+        expire: 3600,
+    )?;
+    println(summary);
+    return Ok();
+}
+```
+
+### 4.3 Ops Automation & Remote SSH (`std/fs`, `std/process`, `std/ssh`)
+
+```aqo
+import std/env;
+import std/fs;
+import std/process;
+import std/ssh;
+
+fn deploy(host: string) -> Result[unit, string] {
+    if !process::which("docker") {
+        return Err("docker is not installed");
+    }
+    env::set("APP_ENV", "production");
+    fs::mkdir("dist/release", recursive: true)?;
+    process::stream("docker build -t myapp:latest .", dir: ".")?;
+
+    ssh::upload(host, "dist/release/app", "/opt/app/bin")?;
+    let out = ssh::exec(host, "systemctl restart myapp && systemctl is-active myapp")?;
+    println("${host}: ${out}");
+    return Ok();
+}
+```
+
+### 4.4 Bounded Concurrency (`slice::map` / `slice::each` with `workers: N`)
+
+```aqo
+import std/slice;
+import std/ssh;
+
+fn main() {
+    let hosts = ["web-1", "web-2", "web-3", "web-4"];
+
+    // Bounded thread pool (preserves order); `workers` can go before or after the lambda
+    let statuses = hosts |> slice::map(workers: 4, |h| {
+        ssh::exec(h, "uptime -p") |> result::unwrap_or("unreachable")
+    });
+
+    // Side-effect parallel execution
+    hosts |> slice::each(workers: 4, |h| {
+        let _ = ssh::exec(h, "systemctl reload nginx");
+    });
+
+    for i, st in statuses {
+        println("${hosts[i]}: ${st}");
+    }
+}
+```
+
+### 4.5 Interactive TUI (`std/tui`)
+
+```aqo
+import std/tui;
+
+fn main() {
+    let card = tui::vstack([
+        tui::kpi("Throughput", "14,200/s", "+12%"),
+        tui::sparkline([10, 25, 18, 42, 37, 55]),
+        tui::gauge(78, 100, "CPU"),
+    ]);
+    println(tui::panel("Aqo Monitor", card));
 }
 ```
