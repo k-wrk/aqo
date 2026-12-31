@@ -1,0 +1,167 @@
+import std/math;
+import std/slice;
+import std/str;
+import std/tui;
+
+struct Model {
+    tab: int,
+    selected: int,
+    tick: int,
+    paused: bool,
+    running: bool,
+}
+
+fn render_overview(m: Model, w: int) -> string {
+    let k1 = tui::kpi("Throughput", "${48200 + (m.tick * 37) % 900}/s", "+12.4%", "green");
+    let k2 = tui::kpi("Latency p95", "${16 + m.tick % 6}ms", "-3ms", "cyan");
+    let k3 = tui::kpi("DLQ Rows", "3", "0.02%", "amber");
+    let kpis = tui::hstack(tui::hstack(k1, k2, 2), k3, 2);
+
+    let left_w = math::max(28, (w - 4) * 32 / 100);
+    let right_w = math::max(44, w - left_w - 4);
+
+    let pipelines = [
+        "sales_2026.csv        [OK]",
+        "crm_customers.jsonl   [RUN]",
+        "ollama_schema_gate    [RUN]",
+        "daily_inventory.pq    [WAIT]",
+    ];
+    let left = tui::panel("Pipelines", tui::list(pipelines, m.selected), left_w);
+
+    let detail_md = match m.selected {
+        0 => "# Sales 2026 (CSV -> SQLite)\n- Valid: 12,397  |  DLQ: 3\n> Completed in 18ms",
+        1 => "# CRM Customers (NDJSON)\n- Memory: O(1) streaming\n> Active worker #2",
+        2 => "# Ollama AI Schema Gate\n- Model: llama3.2 (JSON)\n> Accept 94% | Review 4%",
+        _ => "# Daily Inventory (Parquet)\n- Target: s3://etl-staging/\n> Waiting for upstream",
+    };
+
+    let pct = math::min(100, 35 + (m.tick * 3) % 66);
+    let bar_w = math::max(18, right_w - 22);
+    let trend = "Trend: " + tui::sparkline([
+        18, 24, 21, 35, 42, 39, 55, 62, 58 + (m.tick % 12), 74 + (m.tick % 15),
+    ]);
+    let right_body = tui::vstack(
+        tui::markdown(detail_md),
+        tui::vstack(tui::gauge("Progress", pct, 100, bar_w, "green"), trend, 1),
+        1,
+    );
+    let right = tui::panel("Selected Pipeline", right_body, right_w);
+
+    return tui::vstack(kpis, tui::hstack(left, right, 2), 1);
+}
+
+fn render_analytics(m: Model, w: int) -> string {
+    let chart = tui::bar_chart(
+        ["South", "North", "Southeast", "West"],
+        [450 + (m.tick % 20), 320, 580 + (m.tick % 15), 190],
+        math::max(20, (w / 2) - 18),
+    );
+    let p_chart = tui::panel("Revenue by Region (k$)", chart, w - 2);
+
+    let tbl = tui::table(
+        ["Pipeline", "Stage", "Rows", "DLQ", "Latency", "Status"],
+        [
+            ["sales_2026.csv",     "load",      "12,397", "3",  "18ms",  "OK"],
+            ["crm_customers.jsonl","transform", "84,120", "0",  "42ms",  "RUNNING"],
+            ["ollama_schema_gate", "validate",  "1,040",  "21", "112ms", "RUNNING"],
+            ["daily_inventory.pq", "extract",   "0",      "0",  "-",     "QUEUED"],
+        ],
+    );
+    let p_tbl = tui::panel("Stage Telemetry", tbl, w - 2);
+
+    return tui::vstack(p_chart, p_tbl, 1);
+}
+
+fn render_logs(m: Model, w: int) -> string {
+    let logs = [
+        "[01:10:01] INFO  Loaded .env (3 variables)",
+        "[01:10:02] INFO  sales_2026.csv: extracted 12,400 rows in 4ms",
+        "[01:10:02] WARN  sales_2026.csv: 3 malformed rows -> rejected.ndjson",
+        "[01:10:03] INFO  ollama_schema_gate: req-001 ACCEPT (confidence=0.96)",
+        "[01:10:04] WARN  ollama_schema_gate: req-002 REVIEW (confidence=0.62)",
+        "[01:10:05] INFO  crm_customers.jsonl: streaming batch #${10 + m.tick}",
+    ];
+    let log_panel = tui::panel("Live Stream Logs", tui::log_view(logs, 6), w - 2);
+    let bar = tui::progress_bar(math::min(100, 40 + (m.tick * 2) % 61), 100, math::max(24, w - 24));
+    let bar_panel = tui::panel("Batch Sync Progress", tui::pad(bar, 0, 1), w - 2);
+    return tui::vstack(log_panel, bar_panel, 1);
+}
+
+fn render_alerts(w: int) -> string {
+    let t1 = tui::toast("ok", "SQLite checkpoint saved (aqo_etl.db)");
+    let t2 = tui::toast("warn", "3 rows routed to Dead-Letter Queue (rejected.ndjson)");
+    let t3 = tui::toast("err", "req-003 rejected: malformed JSON from model");
+    let t4 = tui::toast("info", "Press '1'-'4' or ←/→ to switch tabs");
+
+    let toasts = tui::vstack(tui::vstack(t1, t2, 0), tui::vstack(t3, t4, 0), 0);
+    let callout = tui::callout(
+        "AI Schema Gate Policy",
+        "Auto-approve requires confidence >= 0.85 and amount in 1..10000.\nAll verdicts are audited in SQLite.",
+        "amber",
+    );
+    let banner = tui::center(tui::bold(tui::fg_hex("Aqo v0.5.0 • Zero-GC Native TUI", "#D99B43")), w - 6);
+
+    return tui::panel("Notifications & Policies", tui::vstack(toasts, tui::vstack(callout, banner, 1), 1), w - 2);
+}
+
+fn render_view(m: Model) -> string {
+    let w = math::max(84, tui::term_width());
+    let h = math::max(26, tui::term_height());
+
+    let state_badge = if m.paused { tui::badge("PAUSED", "red") } else { tui::badge("LIVE", "green") };
+    let top_left = tui::badge("AQO MISSION CONTROL", "amber") + "  " + state_badge + "  " + tui::spinner(m.tick);
+    let top_right = tui::dim("tick #${m.tick}  •  ${w}x${h}");
+    let header = tui::status_bar(top_left, top_right, w - 2);
+    let nav = tui::tabs(["1 Overview", "2 Analytics", "3 Logs", "4 Alerts"], m.tab);
+    let rule = tui::divider(w - 2);
+
+    let main_view = match m.tab {
+        0 => render_overview(m, w),
+        1 => render_analytics(m, w),
+        2 => render_logs(m, w),
+        _ => render_alerts(w),
+    };
+
+    let content = tui::vstack(tui::vstack(header, nav, 1), tui::vstack(rule, main_view, 1), 0);
+    let used = slice::len(str::split(content, "\n"));
+    let pad_lines = math::max(1, h - used - 2);
+    let footer = tui::status_bar(
+        tui::dim("←/→ or 1-4 tabs  •  ↑/↓ select  •  space pause  •  q quit"),
+        tui::dim("std/tui showcase"),
+        w - 2,
+    );
+
+    return tui::vstack(content, footer, pad_lines);
+}
+
+fn update(m: Model, key: string) -> Model {
+    return match key {
+        "q" => Model { running: false, ..m },
+        "esc" => Model { running: false, ..m },
+        "1" => Model { tab: 0, ..m },
+        "2" => Model { tab: 1, ..m },
+        "3" => Model { tab: 2, ..m },
+        "4" => Model { tab: 3, ..m },
+        "right" => Model { tab: (m.tab + 1) % 4, ..m },
+        "left" => Model { tab: (m.tab + 3) % 4, ..m },
+        "down" => Model { selected: math::min(3, m.selected + 1), ..m },
+        "up" => Model { selected: math::max(0, m.selected - 1), ..m },
+        " " => Model { paused: !m.paused, ..m },
+        "tick" => if m.paused { m } else { Model { tick: m.tick + 1, ..m } },
+        _ => m,
+    };
+}
+
+fn main() {
+    let m = Model { tab: 0, selected: 0, tick: 0, paused: false, running: true };
+    tui::enter_alt_screen();
+    tui::hide_cursor();
+
+    while m.running {
+        render_view(m) |> tui::render;
+        m = update(m, tui::read_key_timeout(120));
+    }
+
+    tui::show_cursor();
+    tui::leave_alt_screen();
+}

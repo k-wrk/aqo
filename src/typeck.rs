@@ -1524,6 +1524,144 @@ impl TypeChecker {
                     span,
                 );
             }
+            "tui::sparkline" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::Slice(Box::new(Type::Int))],
+                    Type::String,
+                    span,
+                );
+            }
+            "tui::bar_chart" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[
+                        Type::Slice(Box::new(Type::String)),
+                        Type::Slice(Box::new(Type::Int)),
+                        Type::Int,
+                    ],
+                    Type::String,
+                    span,
+                );
+            }
+            "tui::gauge" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::Int, Type::Int, Type::Int, Type::String],
+                    Type::String,
+                    span,
+                );
+            }
+            "tui::tabs" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::Slice(Box::new(Type::String)), Type::Int],
+                    Type::String,
+                    span,
+                );
+            }
+            "tui::kpi" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String, Type::String, Type::String],
+                    Type::String,
+                    span,
+                );
+            }
+            "tui::status_bar" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String, Type::Int],
+                    Type::String,
+                    span,
+                );
+            }
+            "tui::divider" => {
+                return self.check_fixed_call(callee, args, &[Type::Int], Type::String, span);
+            }
+            "tui::log_view" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::Slice(Box::new(Type::String)), Type::Int],
+                    Type::String,
+                    span,
+                );
+            }
+            "tui::toast" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String],
+                    Type::String,
+                    span,
+                );
+            }
+            "tui::callout" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::String, Type::String],
+                    Type::String,
+                    span,
+                );
+            }
+            "tui::pad" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::Int, Type::Int],
+                    Type::String,
+                    span,
+                );
+            }
+            "tui::center" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::Int],
+                    Type::String,
+                    span,
+                );
+            }
+            "tui::password" => {
+                return self.check_fixed_call(callee, args, &[Type::String], Type::String, span);
+            }
+            "tui::multi_select" => {
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::Slice(Box::new(Type::String))],
+                    Type::Slice(Box::new(Type::Int)),
+                    span,
+                );
+            }
+            "tui::render_image" => {
+                self.result_types.insert((Type::String, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::Int],
+                    Type::Result(Box::new(Type::String), Box::new(Type::String)),
+                    span,
+                );
+            }
+            "tui::play_gif" => {
+                self.result_types.insert((Type::Unit, Type::String));
+                return self.check_fixed_call(
+                    callee,
+                    args,
+                    &[Type::String, Type::Int, Type::Int],
+                    Type::Result(Box::new(Type::Unit), Box::new(Type::String)),
+                    span,
+                );
+            }
             "int_to_string" => {
                 return self.check_fixed_call(callee, args, &[Type::Int], Type::String, span);
             }

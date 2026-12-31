@@ -1,0 +1,103 @@
+import std/math;
+import std/slice;
+import std/str;
+import std/tui;
+
+struct State {
+    frame: int,
+    running: bool,
+}
+
+fn wave_val(frame: int, offset: int) -> int {
+    let phase = (frame + offset) % 14;
+    return if phase < 7 { phase * 14 + 5 } else { (14 - phase) * 14 + 5 };
+}
+
+fn render_frame(s: State) -> string {
+    let w = math::max(78, tui::term_width());
+    let h = math::max(24, tui::term_height());
+    let f = s.frame;
+
+    // Animated header
+    let title = tui::badge("AQO LIVE", "amber") + "  " + tui::spinner(f) + "  "
+        + tui::bold(tui::fg_hex("Real-Time ETL Animation", "#F1F5F9"));
+    let header = tui::status_bar(title, tui::dim("frame #${f}  •  press q to exit"), w - 2);
+
+    // Live scrolling wave sparkline
+    let wave = [
+        wave_val(f, 0), wave_val(f, 1), wave_val(f, 2), wave_val(f, 3),
+        wave_val(f, 4), wave_val(f, 5), wave_val(f, 6), wave_val(f, 7),
+        wave_val(f, 8), wave_val(f, 9), wave_val(f, 10), wave_val(f, 11),
+        wave_val(f, 12), wave_val(f, 13), wave_val(f, 14), wave_val(f, 15),
+        wave_val(f, 16), wave_val(f, 17), wave_val(f, 18), wave_val(f, 19),
+    ];
+    let spark = tui::panel(
+        "Live Throughput Wave",
+        tui::center(tui::sparkline(wave) + "   " + tui::bold("${42000 + (f * 131) % 8500} rows/s"), w - 6),
+        w - 2,
+    );
+
+    // Auto-filling stage gauges (looping every 100 frames)
+    let cycle = f % 100;
+    let p_extract   = math::min(100, cycle * 3);
+    let p_transform = math::clamp((cycle - 20) * 3, 0, 100);
+    let p_ai_gate   = math::clamp((cycle - 45) * 3, 0, 100);
+    let p_load      = math::clamp((cycle - 70) * 4, 0, 100);
+
+    let bar_w = math::max(24, w - 34);
+    let g1 = tui::gauge("1. Extract  ", p_extract,   100, bar_w, "cyan");
+    let g2 = tui::gauge("2. Transform", p_transform, 100, bar_w, "amber");
+    let g3 = tui::gauge("3. AI Gate  ", p_ai_gate,   100, bar_w, "magenta");
+    let g4 = tui::gauge("4. Load DB  ", p_load,      100, bar_w, "green");
+    let stages = tui::panel(
+        "Pipeline Stages",
+        tui::vstack(tui::vstack(g1, g2, 0), tui::vstack(g3, g4, 0), 0),
+        w - 2,
+    );
+
+    // Animated KPI row
+    let rows_done = (cycle * 124);
+    let k1 = tui::kpi("Processed", "${rows_done}", "+${124}/tick", "green");
+    let k2 = tui::kpi("AI Accept", "96.4%", "Ollama OK", "cyan");
+    let k3 = tui::kpi("Memory RSS", "3.4 MiB", "Zero GC", "amber");
+    let kpis = tui::hstack(tui::hstack(k1, k2, 2), k3, 2);
+
+    // Auto-cycling toast banner
+    let status_toast = if cycle < 30 {
+        tui::toast("info", "Streaming sales_2026.csv in O(1) memory...")
+    } else if cycle < 65 {
+        tui::toast("warn", "AI Schema Gate validating batch with llama3.2...")
+    } else {
+        tui::toast("ok", "Batch committed to SQLite • starting next cycle...")
+    };
+
+    let body = tui::vstack(
+        tui::vstack(header, tui::divider(w - 2), 0),
+        tui::vstack(spark, tui::vstack(stages, tui::vstack(kpis, status_toast, 1), 1), 1),
+        1,
+    );
+    let used = slice::len(str::split(body, "\n"));
+    let pad_lines = math::max(1, h - used - 2);
+    let footer = tui::dim("Auto-playing terminal animation  •  press q or esc to quit");
+
+    return tui::vstack(body, footer, pad_lines);
+}
+
+fn main() {
+    let s = State { frame: 0, running: true };
+    tui::enter_alt_screen();
+    tui::hide_cursor();
+
+    while s.running {
+        render_frame(s) |> tui::render;
+        let key = tui::read_key_timeout(80);
+        if key == "q" || key == "esc" {
+            s = State { running: false, ..s };
+        } else {
+            s = State { frame: s.frame + 1, ..s };
+        }
+    }
+
+    tui::show_cursor();
+    tui::leave_alt_screen();
+}

@@ -1,0 +1,63 @@
+import std/str;
+import std/tui;
+
+fn main() {
+    println("");
+    println(tui::tabs(["Overview", "Logs", "DLQ", "Settings"], 0));
+    println(tui::divider(64));
+    let k1 = tui::kpi("Throughput", "48,200/s", "+12%", "green");
+    let k2 = tui::kpi("Latency p95", "18ms", "-4ms", "cyan");
+    let k3 = tui::kpi("DLQ Rows", "3", "0.02%", "amber");
+    println(tui::hstack(tui::hstack(k1, k2, 2), k3, 2));
+    println("");
+    println("Trend: " + tui::sparkline([12, 18, 25, 40, 35, 52, 68, 61, 80, 95]));
+    println("");
+    println(tui::bar_chart(["South", "North", "West"], [450, 290, 180], 24));
+    println("");
+    println(tui::gauge("CPU", 68, 100, 24, "green"));
+    println(tui::toast("ok", "Batch #42 committed to SQLite"));
+    println(tui::callout("Heads up", "3 malformed rows routed to rejected.ndjson", "amber"));
+    println(tui::status_bar(tui::bold("AQO v0.5.0"), tui::dim("q quit"), 64));
+    println("");
+}
+
+test "all non-interactive TUI widgets render cleanly" {
+    let sp = tui::sparkline([1, 4, 2, 8, 5, 7]);
+    assert(str::len(sp) > 0);
+
+    let bc = tui::bar_chart(["South", "North"], [300, 150], 16);
+    assert(str::contains(bc, "South"));
+    assert(str::contains(bc, "300"));
+
+    let g = tui::gauge("Mem", 50, 100, 10, "cyan");
+    assert(str::contains(g, "50%"));
+
+    let tb = tui::tabs(["Home", "Logs"], 0);
+    assert(str::contains(tb, "Home"));
+
+    let k = tui::kpi("Rows", "12k", "+5%", "green");
+    assert(str::contains(k, "12k"));
+
+    let sb = tui::status_bar("LEFT", "RIGHT", 40);
+    assert(str::contains(sb, "LEFT"));
+    assert(str::contains(sb, "RIGHT"));
+
+    let dv = tui::divider(20);
+    assert(str::len(dv) > 0);
+
+    let lv = tui::log_view(["l1", "l2", "l3", "l4"], 2);
+    assert(!str::contains(lv, "l1"));
+    assert(str::contains(lv, "l4"));
+
+    let ts = tui::toast("err", "boom");
+    assert(str::contains(ts, "boom"));
+
+    let co = tui::callout("Note", "line 1\nline 2", "amber");
+    assert(str::contains(co, "Note"));
+
+    let pd = tui::pad("hi", 1, 2);
+    assert(str::contains(pd, "  hi  "));
+
+    let ct = tui::center("hi", 10);
+    assert(str::contains(ct, "hi"));
+}

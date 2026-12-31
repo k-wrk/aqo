@@ -1,0 +1,25 @@
+import std/env;
+import std/slice;
+import std/str;
+import std/tui;
+
+fn main() {
+    let args = env::args();
+    if slice::len(args) >= 2 && str::ends_with(args[1], ".gif") {
+        match tui::play_gif(args[1], 72, 0) {
+            Ok(_) => {},
+            Err(e) => eprintln("Error: ${e}"),
+        }
+        return;
+    }
+
+    let img_path = if slice::len(args) >= 2 { args[1] } else { "docs/assets/logo-dark.png" };
+    match tui::render_image(img_path, 52) {
+        Ok(art) => {
+            println("");
+            println(tui::panel("TrueColor ASCII: ${img_path}", art, 58));
+            println("");
+        },
+        Err(e) => eprintln("Error: ${e}"),
+    }
+}

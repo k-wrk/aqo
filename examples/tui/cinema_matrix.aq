@@ -1,0 +1,150 @@
+import std/math;
+import std/slice;
+import std/str;
+import std/tui;
+
+fn rain_char(seed: int) -> string {
+    let glyphs = ["0", "1", "ﾊ", "ﾐ", "ﾋ", "ｰ", "ｳ", "ｼ", "ﾅ", "ﾓ", "ﾆ", "ｻ", "ﾜ", "ﾂ", "ｵ", "ﾘ", "ｱ", "ﾎ", "ﾃ", "ﾏ", "ｹ", "ﾒ", "ｴ", "ｶ", "ｷ", "ﾑ", "ﾕ", "ﾗ", "ｾ", "ﾈ", "ｽ", "ﾀ", "ﾇ", "ﾍ", "Z", "9", "7", "3"];
+    let idx = math::abs(seed) % slice::len(glyphs);
+    return glyphs[idx];
+}
+
+fn render_rain(frame: int, w: int, h: int) -> string {
+    let cols = math::min(76, w - 4);
+    let rows = math::min(18, h - 6);
+    let lines: Slice[string] = [];
+
+    let r = 0;
+    while r < rows {
+        let line = "";
+        let c = 0;
+        while c < cols {
+            let speed = 1 + ((c * 7 + 3) % 3);
+            let head = ((frame * speed) + (c * 13)) % (rows + 12);
+            let dist = head - r;
+            let ch = rain_char(frame + c * 31 + r * 17);
+            if dist == 0 {
+                line = line + tui::bold(tui::fg_hex(ch, "#E2FFE8"));
+            } else if dist > 0 && dist <= 2 {
+                line = line + tui::fg_hex(ch, "#00FF41");
+            } else if dist > 2 && dist <= 5 {
+                line = line + tui::fg_hex(ch, "#16A34A");
+            } else if dist > 5 && dist <= 8 {
+                line = line + tui::fg_hex(ch, "#14532D");
+            } else {
+                line = line + " ";
+            }
+            c += 1;
+        }
+        lines = slice::push(lines, line);
+        r += 1;
+    }
+
+    let body = str::join(lines, "\n");
+    return tui::panel("SCENE 2/4 — THE MATRIX DIGITAL RAIN", body, cols + 4);
+}
+
+fn render_wakeup(f: int, w: int) -> string {
+    let msg = if f < 22 {
+        let n = math::min(15, f);
+        str::slice("Wake up, Neo...", 0, n)
+    } else if f < 46 {
+        let n = math::min(21, f - 22);
+        str::slice("The Matrix has you...", 0, n)
+    } else {
+        let n = math::min(24, f - 46);
+        str::slice("Follow the white rabbit.", 0, n)
+    };
+    let cursor = if (f / 3) % 2 == 0 { tui::fg_hex("█", "#00FF41") } else { " " };
+    let text = "\n\n    " + tui::bold(tui::fg_hex(msg, "#00FF41")) + cursor + "\n\n";
+    return tui::panel("SCENE 1/4 — TERMINAL", text, math::min(74, w - 4));
+}
+
+fn render_pills(f: int, w: int) -> string {
+    let pulse = (f / 3) % 2 == 0;
+    let blue = if pulse { tui::bg_hex(tui::bold("  BLUE PILL  "), "#2563EB") } else { tui::fg_hex("[ BLUE PILL ]", "#60A5FA") };
+    let red  = if !pulse { tui::bg_hex(tui::bold("   RED PILL   "), "#DC2626") } else { tui::fg_hex("[  RED PILL  ]", "#F87171") };
+
+    let art = """
+             ___________        ___________
+            /  _______  \______/  _______  \
+           |  /  _  _ \  /    \  /  _  _ \  |
+           | |  (o)(o) ||      ||  (o)(o) | |
+            \ \_______/ /      \ \_______/ /
+             \_________/        \_________/
+    """;
+    let quote = tui::dim("\"You take the blue pill — the story ends.\n You take the red pill — you stay in Wonderland.\"");
+    let choice = tui::center(blue + "        " + red, 64);
+    let body = tui::vstack(tui::fg_hex(art, "#94A3B8"), tui::vstack(choice, tui::center(quote, 64), 1), 1);
+    return tui::panel("SCENE 3/4 — THE CHOICE", body, math::min(74, w - 4));
+}
+
+fn render_bullet_time(f: int, w: int) -> string {
+    let pos = math::min(42, f * 2);
+    let trail = str::pad_left("", pos, " ");
+    let ripple = if f % 2 == 0 {
+        tui::fg_hex(")))", "#94A3B8") + tui::bold(tui::fg_hex("==>", "#FACC15"))
+    } else {
+        tui::fg_hex(")))", "#CBD5E1") + tui::bold(tui::fg_hex("==>", "#F59E0B"))
+    };
+    let bullet_line = trail + ripple;
+
+    let neo = """
+                                         _
+                                       _( )_
+                                      /  |  \
+                                     /  / \  \____
+                                    /__/   \_____/
+    """;
+    let body = tui::vstack(
+        "\n" + bullet_line,
+        tui::fg_hex(neo, "#00FF41") + "\n" + tui::center(tui::bold(tui::fg_hex("BULLET TIME • ZERO GC LATENCY", "#00FF41")), 64),
+        1,
+    );
+    return tui::panel("SCENE 4/4 — DODGE THIS", body, math::min(74, w - 4));
+}
+
+fn render_scene(frame: int) -> string {
+    let w = math::max(80, tui::term_width());
+    let h = math::max(26, tui::term_height());
+    let cycle = frame % 210;
+
+    let stage = if cycle < 70 {
+        render_wakeup(cycle, w)
+    } else if cycle < 130 {
+        render_rain(cycle - 70, w, h)
+    } else if cycle < 175 {
+        render_pills(cycle - 130, w)
+    } else {
+        render_bullet_time(cycle - 175, w)
+    };
+
+    let header = tui::status_bar(
+        tui::badge("AQO CINEMA", "green") + "  " + tui::bold(tui::fg_hex("THE MATRIX (1999) — ASCII EDITION", "#00FF41")),
+        tui::dim("frame ${cycle}/210  •  q quit"),
+        w - 2,
+    );
+
+    let screen = tui::vstack(header, tui::center(stage, w), 1);
+    return screen;
+}
+
+fn main() {
+    let frame = 0;
+    let running = true;
+    tui::enter_alt_screen();
+    tui::hide_cursor();
+
+    while running {
+        render_scene(frame) |> tui::render;
+        let key = tui::read_key_timeout(75);
+        if key == "q" || key == "esc" {
+            running = false;
+        } else {
+            frame += 1;
+        }
+    }
+
+    tui::show_cursor();
+    tui::leave_alt_screen();
+}

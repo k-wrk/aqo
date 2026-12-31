@@ -1,0 +1,72 @@
+import std/math;
+import std/tui;
+
+fn flame_row(frame: int, width: int) -> string {
+    let f = frame % 3;
+    let unit = if f == 0 {
+        tui::fg_hex(" ) ( ", "#EF4444") + tui::fg_hex("( ) ", "#F59E0B") + tui::fg_hex(" ) ", "#FACC15")
+    } else if f == 1 {
+        tui::fg_hex("( ) ", "#F59E0B") + tui::fg_hex(" ) ( ", "#FACC15") + tui::fg_hex("( ", "#EF4444")
+    } else {
+        tui::fg_hex(" ( ) ", "#FACC15") + tui::fg_hex("( ) ", "#EF4444") + tui::fg_hex(") ", "#F59E0B")
+    };
+    return unit + unit + unit + unit;
+}
+
+fn render_meme(frame: int) -> string {
+    let w = math::max(72, tui::term_width());
+    let steam = if frame % 2 == 0 {
+        tui::dim("          )  (           ")
+    } else {
+        tui::dim("         (    )          ")
+    };
+
+    let quote = if (frame / 18) % 3 == 0 {
+        "\"This is fine.\""
+    } else if (frame / 18) % 3 == 1 {
+        "\"Deploying on Friday at 17:59...\""
+    } else {
+        "\"At least Aqo has no Garbage Collector.\""
+    };
+
+    let fire_top = flame_row(frame, w);
+    let fire_mid = flame_row(frame + 1, w);
+    let fire_bot = flame_row(frame + 2, w);
+
+    let dog = tui::fg_hex("       / \\__", "#D99B43") + "\n"
+        + tui::fg_hex("      (    @\\___", "#D99B43") + "   " + tui::bold(tui::fg_hex(quote, "#F8FAFC")) + "\n"
+        + tui::fg_hex("      /         O", "#D99B43") + "\n"
+        + tui::fg_hex("     /   (_____/", "#D99B43") + "    " + steam + "\n"
+        + tui::fg_hex("    /_____/   U", "#D99B43") + "      " + tui::fg_hex("[☕]", "#A16207") + "  " + tui::badge("PROD: 99% CPU", "red");
+
+    let scene = tui::vstack(
+        tui::vstack(fire_top, fire_mid, 0),
+        tui::vstack(dog, fire_bot, 1),
+        1,
+    );
+
+    let card = tui::panel("🔥 THIS IS FINE — LIVE TERMINAL MEME", scene, 66);
+    let footer = tui::dim("frame #${frame}  •  press q or esc to quit");
+
+    return tui::vstack(tui::center(card, w), tui::center(footer, w), 1);
+}
+
+fn main() {
+    let frame = 0;
+    let running = true;
+    tui::enter_alt_screen();
+    tui::hide_cursor();
+
+    while running {
+        render_meme(frame) |> tui::render;
+        let key = tui::read_key_timeout(120);
+        if key == "q" || key == "esc" {
+            running = false;
+        } else {
+            frame += 1;
+        }
+    }
+
+    tui::show_cursor();
+    tui::leave_alt_screen();
+}

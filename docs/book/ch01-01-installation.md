@@ -2,7 +2,7 @@
 
 Let's get Aqo installed on your machine so you can compile and run every example in this book.
 
-Aqo is currently in **v0.5.0 Alpha**.
+Aqo is currently in **v0.6.0 Alpha**.
 
 ## Quick Install (macOS Apple Silicon & Linux x86_64)
 

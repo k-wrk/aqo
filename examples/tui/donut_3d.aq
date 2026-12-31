@@ -1,0 +1,145 @@
+import std/math;
+import std/slice;
+import std/str;
+import std/tui;
+
+// Fast sine approximation (Bhaskara I) for any angle in radians
+fn fast_sin(x: float) -> float {
+    let pi = 3.14159265;
+    let two_pi = 6.28318530;
+    let a = x;
+    while a > pi {
+        a -= two_pi;
+    }
+    while a < -pi {
+        a += two_pi;
+    }
+    let sign = 1.0;
+    if a < 0.0 {
+        a = -a;
+        sign = -1.0;
+    }
+    let num = 16.0 * a * (pi - a);
+    let den = 5.0 * pi * pi - 4.0 * a * (pi - a);
+    return sign * (num / den);
+}
+
+fn fast_cos(x: float) -> float {
+    return fast_sin(x + 1.57079632);
+}
+
+fn shade_char(idx: int) -> string {
+    let ramp = [".", ",", "-", "~", ":", ";", "=", "!", "*", "#", "$", "@"];
+    let clamped = math::clamp(idx, 0, 11);
+    let ch = ramp[clamped];
+    if clamped >= 9 {
+        return tui::bold(tui::fg_hex(ch, "#FEF08A"));
+    } else if clamped >= 6 {
+        return tui::fg_hex(ch, "#F59E0B");
+    } else if clamped >= 3 {
+        return tui::fg_hex(ch, "#D97706");
+    }
+    return tui::fg_hex(ch, "#78350F");
+}
+
+fn to_int(x: float) -> int {
+    let parts = str::split(float_to_string(math::floor(x)), ".");
+    return res::unwrap_or(str::parse_int(parts[0]), 0);
+}
+
+fn render_donut(a: float, b: float, frame: int) -> string {
+    let w = 64;
+    let h = 24;
+    let size = w * h;
+
+    let zbuf: Slice[float] = [];
+    let obuf: Slice[int] = [];
+    let i = 0;
+    while i < size {
+        zbuf = slice::push(zbuf, 0.0);
+        obuf = slice::push(obuf, -1);
+        i += 1;
+    }
+
+    let sin_a = fast_sin(a);
+    let cos_a = fast_cos(a);
+    let sin_b = fast_sin(b);
+    let cos_b = fast_cos(b);
+
+    let j = 0.0;
+    while j < 6.2831 {
+        let ct = fast_cos(j);
+        let st = fast_sin(j);
+        let phi = 0.0;
+        while phi < 6.2831 {
+            let cp = fast_cos(phi);
+            let sp = fast_sin(phi);
+
+            let h_val = ct + 2.0;
+            let d = 1.0 / (sp * h_val * sin_a + st * cos_a + 5.0);
+            let t = sp * h_val * cos_a - st * sin_a;
+
+            let x = to_int(32.0 + 26.0 * d * (cp * h_val * cos_b - t * sin_b));
+            let y = to_int(12.0 + 13.0 * d * (cp * h_val * sin_b + t * cos_b));
+            let o = x + w * y;
+            let lum = to_int(8.0 * ((st * sin_a - sp * ct * cos_a) * cos_b - sp * ct * sin_a - st * cos_a - cp * ct * sin_b));
+
+            if y >= 0 && y < h && x >= 0 && x < w {
+                if d > zbuf[o] {
+                    zbuf = slice::set(zbuf, o, d);
+                    obuf = slice::set(obuf, o, math::max(0, lum));
+                }
+            }
+            phi += 0.09;
+        }
+        j += 0.16;
+    }
+
+    let lines: Slice[string] = [];
+    let row = 0;
+    while row < h {
+        let line = "";
+        let col = 0;
+        while col < w {
+            let v = obuf[row * w + col];
+            if v < 0 {
+                line = line + " ";
+            } else {
+                line = line + shade_char(v);
+            }
+            col += 1;
+        }
+        lines = slice::push(lines, line);
+        row += 1;
+    }
+
+    let header = tui::badge("AQO 3D SHADER", "amber") + "  " + tui::bold("Real-Time 3D ASCII Torus (Pure Aqo • Zero GC)")
+        + "  " + tui::dim("frame #${frame} • q quit");
+    let frame_str = tui::panel("3D Z-Buffer Lighting", str::join(lines, "\n"), w + 4);
+    return tui::vstack(header, frame_str, 1);
+}
+
+fn main() {
+    let a = 0.0;
+    let b = 0.0;
+    let frame = 0;
+    let running = true;
+
+    tui::enter_alt_screen();
+    tui::hide_cursor();
+
+    while running {
+        render_donut(a, b, frame) |> tui::render;
+        let k = tui::read_key_timeout(45);
+        if k == "q" || k == "esc" {
+            running = false;
+        } else {
+            a += 0.09;
+            b += 0.05;
+            frame += 1;
+        }
+    }
+
+    tui::show_cursor();
+    tui::leave_alt_screen();
+}

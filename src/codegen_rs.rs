@@ -821,18 +821,42 @@ impl<'a> RsCodegen<'a> {
                 format!("aqo_rt::tui::{}({})", fn_name, self.emit_expr(&args[0]))
             }
             "tui::fg" | "tui::bg" | "tui::fg_hex" | "tui::bg_hex" | "tui::table"
-            | "tui::badge" | "tui::list" | "tui::input" | "tui::select" => {
+            | "tui::badge" | "tui::list" | "tui::input" | "tui::select"
+            | "tui::tabs" | "tui::log_view" | "tui::toast" | "tui::center" | "tui::multi_select"
+            | "tui::render_image" => {
                 let a = self.emit_expr(&args[0]);
                 let b = self.emit_expr(&args[1]);
                 let fn_name = callee.strip_prefix("tui::").unwrap();
                 format!("aqo_rt::tui::{}({}, {})", fn_name, a, b)
             }
-            "tui::progress_bar" | "tui::panel" | "tui::hstack" | "tui::vstack" => {
+            "tui::sparkline" | "tui::divider" | "tui::password" => {
+                let a = self.emit_expr(&args[0]);
+                let fn_name = callee.strip_prefix("tui::").unwrap();
+                format!("aqo_rt::tui::{}({})", fn_name, a)
+            }
+            "tui::progress_bar" | "tui::panel" | "tui::hstack" | "tui::vstack"
+            | "tui::bar_chart" | "tui::status_bar" | "tui::callout" | "tui::pad"
+            | "tui::play_gif" => {
                 let a = self.emit_expr(&args[0]);
                 let b = self.emit_expr(&args[1]);
                 let c = self.emit_expr(&args[2]);
                 let fn_name = callee.strip_prefix("tui::").unwrap();
                 format!("aqo_rt::tui::{}({}, {}, {})", fn_name, a, b, c)
+            }
+            "tui::kpi" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                let c = self.emit_expr(&args[2]);
+                let d = self.emit_expr(&args[3]);
+                format!("aqo_rt::tui::kpi({}, {}, {}, {})", a, b, c, d)
+            }
+            "tui::gauge" => {
+                let a = self.emit_expr(&args[0]);
+                let b = self.emit_expr(&args[1]);
+                let c = self.emit_expr(&args[2]);
+                let d = self.emit_expr(&args[3]);
+                let e = self.emit_expr(&args[4]);
+                format!("aqo_rt::tui::gauge({}, {}, {}, {}, {})", a, b, c, d, e)
             }
             "tui::enter_alt_screen"
             | "tui::leave_alt_screen"

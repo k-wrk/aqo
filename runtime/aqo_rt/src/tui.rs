@@ -298,7 +298,8 @@ pub fn read_key_timeout(_timeout_ms: i64) -> String {
 }
 
 pub fn render(frame: String) {
-    print!("\x1b[H{frame}\x1b[J");
+    let cleaned = frame.replace('\n', "\x1b[K\n");
+    print!("\x1b[H{cleaned}\x1b[K\x1b[J");
     let _ = io::stdout().flush();
 }
 
@@ -537,4 +538,328 @@ pub fn select(prompt: String, options: Vec<String>) -> i64 {
     }
     show_cursor();
     sel
+}
+
+// =========================================================
+// Extended TUI Widgets (v0.6.0)
+// =========================================================
+
+pub fn sparkline(values: Vec<i64>) -> String {
+    if values.is_empty() {
+        return String::new();
+    }
+    const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    let min_v = *values.iter().min().unwrap_or(&0);
+    let max_v = *values.iter().max().unwrap_or(&0);
+    let span = (max_v - min_v).max(1) as f64;
+    let mut out = String::with_capacity(values.len() * 3);
+    for v in values {
+        let ratio = ((v - min_v) as f64) / span;
+        let idx = ((ratio * 7.0).round() as usize).min(7);
+        out.push(BARS[idx]);
+    }
+    fg_hex(out, "#F59E0B".to_string())
+}
+
+pub fn bar_chart(labels: Vec<String>, values: Vec<i64>, width: i64) -> String {
+    let n = labels.len().min(values.len());
+    if n == 0 {
+        return String::new();
+    }
+    let max_label = labels.iter().take(n).map(|l| l.chars().count()).max().unwrap_or(1);
+    let max_val = values.iter().take(n).copied().max().unwrap_or(1).max(1);
+    let bar_w = (width.max(8)) as usize;
+    let mut lines = Vec::with_capacity(n);
+    for i in 0..n {
+        let v = values[i].max(0);
+        let filled = ((v as f64 / max_val as f64) * bar_w as f64).round() as usize;
+        let filled = filled.min(bar_w);
+        let bar = fg_hex("█".repeat(filled), "#D99B43".to_string())
+            + &dim("░".repeat(bar_w - filled));
+        lines.push(format!("{:<w$}  {}  {}", labels[i], bar, bold(v.to_string()), w = max_label));
+    }
+    lines.join("\n")
+}
+
+pub fn gauge(label: String, current: i64, total: i64, width: i64, color: String) -> String {
+    let w = width.max(4) as usize;
+    let pct = if total <= 0 {
+        0.0
+    } else {
+        (current as f64 / total as f64).clamp(0.0, 1.0)
+    };
+    let filled = (pct * w as f64).round() as usize;
+    let filled = filled.min(w);
+    let bar = fg("█".repeat(filled), color) + &dim("░".repeat(w - filled));
+    format!("{} [{}] {:>3}%", bold(label), bar, (pct * 100.0).round() as i64)
+}
+
+pub fn tabs(items: Vec<String>, active: i64) -> String {
+    let mut parts = Vec::with_capacity(items.len());
+    for (i, item) in items.iter().enumerate() {
+        if i as i64 == active {
+            parts.push(badge(item.clone(), "amber".to_string()));
+        } else {
+            parts.push(dim(format!(" {} ", item)));
+        }
+    }
+    parts.join(&dim(" │ ".to_string()))
+}
+
+pub fn kpi(title: String, value: String, delta: String, color: String) -> String {
+    let body = format!(
+        "{}\n{}  {}",
+        dim(title),
+        bold(fg(value, color.clone())),
+        fg(delta, color)
+    );
+    box_rounded(body)
+}
+
+fn visible_len(s: &str) -> usize {
+    let mut len = 0usize;
+    let mut in_esc = false;
+    for ch in s.chars() {
+        if in_esc {
+            if ch == 'm' {
+                in_esc = false;
+            }
+        } else if ch == '\x1b' {
+            in_esc = true;
+        } else {
+            len += 1;
+        }
+    }
+    len
+}
+
+pub fn status_bar(left: String, right: String, width: i64) -> String {
+    let w = width.max(10) as usize;
+    let l_len = visible_len(&left);
+    let r_len = visible_len(&right);
+    let gap = w.saturating_sub(l_len + r_len).max(1);
+    format!("{}{}{}", left, " ".repeat(gap), right)
+}
+
+pub fn divider(width: i64) -> String {
+    dim("─".repeat(width.max(1) as usize))
+}
+
+pub fn log_view(lines: Vec<String>, max_lines: i64) -> String {
+    let max_n = max_lines.max(1) as usize;
+    let start = lines.len().saturating_sub(max_n);
+    lines[start..].join("\n")
+}
+
+pub fn toast(level: String, message: String) -> String {
+    let (label, color) = match level.as_str() {
+        "ok" | "success" => ("OK", "green"),
+        "warn" | "warning" => ("WARN", "amber"),
+        "err" | "error" => ("ERR", "red"),
+        _ => ("INFO", "cyan"),
+    };
+    format!("{}  {}", badge(label.to_string(), color.to_string()), message)
+}
+
+pub fn callout(title: String, body: String, color: String) -> String {
+    let bar = fg("┃".to_string(), color.clone());
+    let mut out = vec![format!("{} {}", bar, bold(fg(title, color)))];
+    for line in body.lines() {
+        out.push(format!("{} {}", bar, line));
+    }
+    out.join("\n")
+}
+
+pub fn pad(content: String, v: i64, h: i64) -> String {
+    let vp = v.max(0) as usize;
+    let hp = " ".repeat(h.max(0) as usize);
+    let mut out = Vec::new();
+    for _ in 0..vp {
+        out.push(String::new());
+    }
+    for line in content.lines() {
+        out.push(format!("{}{}{}", hp, line, hp));
+    }
+    for _ in 0..vp {
+        out.push(String::new());
+    }
+    out.join("\n")
+}
+
+pub fn center(content: String, width: i64) -> String {
+    let w = width.max(1) as usize;
+    content
+        .lines()
+        .map(|line| {
+            let vl = visible_len(line);
+            let left = w.saturating_sub(vl) / 2;
+            format!("{}{}", " ".repeat(left), line)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub fn password(prompt: String) -> String {
+    print!("{} ", bold(prompt));
+    let _ = io::stdout().flush();
+    let mut buf = String::new();
+    loop {
+        let k = read_key();
+        match k.as_str() {
+            "enter" | "esc" => {
+                println!();
+                break;
+            }
+            "backspace" => {
+                if !buf.is_empty() {
+                    buf.pop();
+                    print!("\x08 \x08");
+                    let _ = io::stdout().flush();
+                }
+            }
+            s if s.chars().count() == 1 => {
+                buf.push_str(s);
+                print!("•");
+                let _ = io::stdout().flush();
+            }
+            _ => {}
+        }
+    }
+    buf
+}
+
+pub fn multi_select(prompt: String, options: Vec<String>) -> Vec<i64> {
+    let n = options.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let mut sel: usize = 0;
+    let mut checked = vec![false; n];
+    let total_lines = n + 1;
+    let mut first = true;
+    hide_cursor();
+    loop {
+        if !first {
+            print!("\x1b[{}A", total_lines);
+        }
+        first = false;
+        println!("\x1b[2K\r{} {}", bold(prompt.clone()), dim("(↑/↓ move, space toggle, enter confirm)".to_string()));
+        for (i, opt) in options.iter().enumerate() {
+            let mark = if checked[i] { fg("[x]".to_string(), "green".to_string()) } else { dim("[ ]".to_string()) };
+            if i == sel {
+                println!("\x1b[2K\r{} {} {}", fg("▸".to_string(), "amber".to_string()), mark, bold(opt.clone()));
+            } else {
+                println!("\x1b[2K\r  {} {}", mark, opt);
+            }
+        }
+        let _ = io::stdout().flush();
+        let k = read_key();
+        if k == "up" && sel > 0 {
+            sel -= 1;
+        } else if k == "down" && sel + 1 < n {
+            sel += 1;
+        } else if k == " " {
+            checked[sel] = !checked[sel];
+        } else if k == "enter" || k == "q" || k == "esc" {
+            break;
+        }
+    }
+    show_cursor();
+    checked
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, c)| if c { Some(i as i64) } else { None })
+        .collect()
+}
+
+// =========================================================
+// Image & Animated GIF -> TrueColor ASCII (ASCIICraft style)
+// =========================================================
+
+fn rgba_image_to_ascii(img: &image::RgbaImage, width: u32) -> String {
+    const RAMP: &[u8] = b" .:-=+*#%@";
+    let (orig_w, orig_h) = img.dimensions();
+    if orig_w == 0 || orig_h == 0 {
+        return String::new();
+    }
+    let target_w = width.max(8);
+    // Monospace characters are roughly 2x taller than wide
+    let target_h = (((orig_h as f64) / (orig_w as f64)) * (target_w as f64) * 0.5)
+        .round()
+        .max(1.0) as u32;
+    let resized = image::imageops::resize(
+        img,
+        target_w,
+        target_h,
+        image::imageops::FilterType::Triangle,
+    );
+    let mut lines = Vec::with_capacity(target_h as usize);
+    for y in 0..target_h {
+        let mut line = String::with_capacity((target_w as usize) * 20);
+        for x in 0..target_w {
+            let p = resized.get_pixel(x, y);
+            let [r, g, b, a] = p.0;
+            if a < 32 {
+                line.push(' ');
+            } else {
+                let lum = 0.299 * (r as f64) + 0.587 * (g as f64) + 0.114 * (b as f64);
+                let idx = ((lum / 255.0) * ((RAMP.len() - 1) as f64)).round() as usize;
+                let ch = RAMP[idx.min(RAMP.len() - 1)] as char;
+                line.push_str(&format!("\x1b[38;2;{};{};{}m{}\x1b[0m", r, g, b, ch));
+            }
+        }
+        lines.push(line);
+    }
+    lines.join("\n")
+}
+
+pub fn render_image(path: String, width: i64) -> Result<String, String> {
+    let img = image::open(&path)
+        .map_err(|e| format!("failed to open image '{}': {}", path, e))?
+        .to_rgba8();
+    Ok(rgba_image_to_ascii(&img, width.max(8) as u32))
+}
+
+pub fn play_gif(path: String, width: i64, loops: i64) -> Result<(), String> {
+    use image::AnimationDecoder;
+    let file = std::fs::File::open(&path)
+        .map_err(|e| format!("failed to open gif '{}': {}", path, e))?;
+    let reader = std::io::BufReader::new(file);
+    let decoder = image::codecs::gif::GifDecoder::new(reader)
+        .map_err(|e| format!("failed to decode gif '{}': {}", path, e))?;
+    let frames = decoder
+        .into_frames()
+        .collect_frames()
+        .map_err(|e| format!("failed to read gif frames: {}", e))?;
+    if frames.is_empty() {
+        return Err("gif has no frames".to_string());
+    }
+    let w = width.max(8) as u32;
+    let mut rendered: Vec<(String, i64)> = Vec::with_capacity(frames.len());
+    for fr in &frames {
+        let (num, den) = fr.delay().numer_denom_ms();
+        let delay_ms = if den == 0 { 80 } else { (num / den).max(30) as i64 };
+        rendered.push((rgba_image_to_ascii(fr.buffer(), w), delay_ms));
+    }
+
+    let max_loops = if loops <= 0 { i64::MAX } else { loops };
+    enter_alt_screen();
+    hide_cursor();
+    let mut done = false;
+    for _ in 0..max_loops {
+        for (art, delay_ms) in &rendered {
+            render(art.clone());
+            let k = read_key_timeout(*delay_ms);
+            if k == "q" || k == "esc" {
+                done = true;
+                break;
+            }
+        }
+        if done {
+            break;
+        }
+    }
+    show_cursor();
+    leave_alt_screen();
+    Ok(())
 }

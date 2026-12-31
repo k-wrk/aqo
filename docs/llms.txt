@@ -4,7 +4,7 @@
 
 ## Full Context
 
-- [Full Documentation (llms-full.txt)](./llms-full.txt): Complete Aqo v0.5.0 language reference, standard library, and examples in a single file.
+- [Full Documentation (llms-full.txt)](./llms-full.txt): Complete Aqo v0.6.0 language reference, standard library, and examples in a single file.
 
 ## The Book
 

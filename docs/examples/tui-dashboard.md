@@ -4,7 +4,17 @@ Build a **full-screen, responsive, flicker-free** ETL Mission Control dashboard 
 
 It dynamically reads `tui::term_width()` and `tui::term_height()` on every frame to fill 100% of your terminal with a split top workspace, a full-width live telemetry table, animated progress/spinner, and a pinned keyboard shortcut footer:
 
-![Real-Time TUI Dashboard](../assets/tui/dashboard.gif)
+![Real-Time TUI Mission Control](../assets/tui/mission_control.gif)
+
+Full multi-tab showcase source: `examples/tui/mission_control.aq` (using `tabs`, `kpi`, `sparkline`, `bar_chart`, `gauge`, `table`, `log_view`, `toast`, `callout`, `status_bar`, `divider`, `pad`, and `center`).
+
+Run it in your terminal:
+
+```bash
+aqo run examples/tui/mission_control.aq
+```
+
+## Minimal Single-Screen Dashboard (`examples/tui/dashboard.aq`)
 
 ```rust
 import std/str;
